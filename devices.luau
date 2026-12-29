@@ -94,10 +94,25 @@ local function launch(cx,m)
             sid = s.id
         end
     end
-    if sid then cx.sessions:switch(sid) else sid = cx.sessions:create({name=m.session,cwd=p.workspace}).id end
-    for _,t in ipairs(cx.session:tabs()) do
-        if t.session==sid and t.name==p.name then error("같은 이름의 탭이 이미 있습니다. 상태를 확인하세요.",0) end
-    end
+    if sid then
+        local existing
+        for _,t in ipairs(cx.session:tabs()) do
+            if t.session~=sid or t.name~=p.name then continue end
+            local info=cx.session:pane(t.pane)
+            if existing or t.panes~=1 or not info or info.cwd~=m.cwd then
+                error("기존 탭 이름과 작업 폴더를 확인하세요.",0)
+            end
+            existing=t.pane
+        end
+        if existing then
+            -- Wake a known sleeping tab. Only a subsequent exact agent
+            -- match can ever accept a message. No input goes to a shell.
+            cx.layout:focus(existing)
+            cx:action("wake_pane")
+            return
+        end
+        cx.sessions:switch(sid)
+    else sid=cx.sessions:create({name=m.session,cwd=p.workspace}).id end
     local tab,err = cx.layout:tab({name=p.name,cwd=p.workspace,launch={command=p.command}})
     if not tab or err then error(err or "새 탭을 열 수 없습니다.",0) end
 end

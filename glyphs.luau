@@ -112,22 +112,39 @@ function M.refresh(cx,db)
     local scan=devices.scan(cx)
     local names,used,items,groups={},{},{},{}
     for _,t in ipairs(scan.tabs) do if t.name then names[t.name]=(names[t.name] or 0)+1 end end
-    -- A single agent may get its visible label from the session rather than tab.name.
-    -- This affects CSS only. Binding a recipient still requires explicit tab identity.
-    local display={}
+    -- Keep explicit tab names unambiguous even if an unnamed chat uses
+    -- the same working directory. Never guess a recipient from its title.
+    local rows,known={},{}
     for _,r in ipairs(scan.rows) do
-        if not r.t.name and r.t.panes==1 and r.host=="local" then
-            for _,p in ipairs(store.agents) do
-                if r.s.name==p.session and r.a.cwd==p.workspace then
-                    display[r.pane]=p.name
-                    names[p.name]=(names[p.name] or 0)+1
-                    break
-                end
+        table.insert(rows,r)
+        known[r.pane]=true
+        if not r.t.name and r.t.panes==1 then
+            local title=r.a.title
+            if title and title~="" and #title<=150 and not names[title] then
+                r.display=title
+                names[title]=1
             end
         end
     end
-    for _,r in ipairs(scan.rows) do
-        local label=r.t.name or display[r.pane]
+    -- Tern can omit a sleeping agent from agents:list(). Decorate an exact
+    -- registered tab only in this view. It remains ineligible for delivery.
+    for _,s in ipairs(cx.sessions:list()) do
+        local c=db.channels[s.name]
+        if not c or c.archived then continue end
+        for _,t in ipairs(scan.tabs) do
+            if t.session~=s.id or known[t.pane] or not t.name or t.panes~=1 then continue end
+            local p=cx.session:pane(t.pane)
+            if not p then continue end
+            for _,h in ipairs(scan.hosts) do
+                if h.id~=s.host then continue end
+                local r={host=devices.hostKey(h),s=s,t=t,a=p,pane=t.pane}
+                if member(db,r) then table.insert(rows,r) end
+                break
+            end
+        end
+    end
+    for _,r in ipairs(rows) do
+        local label=r.t.name or r.display
         if label and label~="" and r.t.panes==1 and names[label]==1 then
             local c,m=member(db,r)
             local channel=c and c.name or r.s.name
