@@ -6,9 +6,17 @@ tern.on("message",function(ev)
     if type(ev.data)=="table" and (ev.data.op=="link.poll" or ev.data.op=="link.answer") then
         return mailbox.handle(ev.data)
     end
-    if not tern.fs.exists(enabled) then return {error="서버에 팀 명단 공유가 설정되지 않았습니다."} end
     local d=ev.data
     if type(d)~="table" then return {error="잘못된 요청"} end
+    -- An attached client may read the controller's display roster without
+    -- acquiring write access or joining the controller's delegation loop.
+    if tern.fs.exists(tern.plugin.data.."/publish-roster") then
+        if d.op~="roster.get" then return {error="읽기 전용 명단입니다."} end
+        local path=tern.plugin.data.."/published.json"
+        if not tern.fs.exists(path) then return {error="관리 기기에서 명단을 준비 중입니다."} end
+        return {snapshot=tern.json.decode(tern.fs.read(path,65536)),sourceHost=true}
+    end
+    if not tern.fs.exists(enabled) then return {error="서버에 팀 명단 공유가 설정되지 않았습니다."} end
     local old=tern.kv.get("directory_v1")
     if d.op=="roster.get" then return {snapshot=old} end
     if d.op~="roster.put" then return {error="지원하지 않는 요청"} end

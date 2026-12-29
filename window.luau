@@ -21,6 +21,7 @@ local function refresh(cx,change)
     local renamed=devices.followRenames(cx,db,route.live)
     glyphs.refresh(cx,db)
     compose.sync(cx)
+    directory.focusChanged(cx)
     if change or renamed then directory.sync(cx,false) end
 end
 menus.onChange(refresh)

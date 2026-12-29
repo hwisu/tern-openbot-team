@@ -65,6 +65,18 @@ command("viewtest","Check subscriber mapping",function(cx)
     store.shared=before
     tern.fs.write(tern.plugin.dir.."/view.txt","ok")
 end)
+command("mobileview","Check phone display without a local role",function(cx)
+    local data=tern.json.decode(tern.fs.read(tern.plugin.dir.."/shared.json")).snapshot
+    assert(not pcall(directory.view,data,"Unlisted","lab",false))
+    local view=directory.view(data,nil,"lab",true)
+    assert(not view.me and not view.labels["local"])
+    assert(view.labels["remote:lab"]=="Bench" and view.snapshot.teams.Studio.lead=="Fern")
+    assert(directory.view(data,nil,"endpoint",true,true).labels["remote:endpoint"]=="Desk")
+    assert(not pcall(directory.view,data,nil,"lab",true,true))
+    store.shared=view
+    directory.mountDirectory(cx)
+    glyphs.refresh(cx,store.get())
+end)
 command("recoverreceipt","Reattach after losing the pending wait",function(cx)
     local c=store.get().channels.Studio
     local scan=devices.scan(cx)
@@ -128,6 +140,7 @@ command("syncdemo","Share",function(cx)
     assert(store.device("remote:someone@lab")=="Bench")
     assert(store.device("remote:someone@unknown")~="Laptop")
     store.registry="lab"
+    tern.fs.write(store.data.."/publish-roster","1")
     directory.sync(cx,true)
 end)
 command("obguards","Hash address parsing",function(cx)

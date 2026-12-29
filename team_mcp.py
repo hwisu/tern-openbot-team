@@ -136,7 +136,7 @@ def rpc(msg):
     if method == "initialize":
         version = params.get("protocolVersion")
         return {"protocolVersion": version if version in PROTOCOLS else PROTOCOLS[0],
-                "serverInfo": {"name": NAME, "version": "2.2.2"}, "capabilities": {"tools": {}},
+                "serverInfo": {"name": NAME, "version": "2.2.3"}, "capabilities": {"tools": {}},
                 "instructions": "For a direct user request '#channel message', '#device message' or '#teammate message', "
                 "call ob once with the original text, then read_reply if pending. "
                 "For state=here, act as the coordinator on the returned request without sending it again. "

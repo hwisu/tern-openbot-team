@@ -25,7 +25,7 @@ def sample_run(file):
     file.write_text("".join(json.dumps(r) + "\n" for r in rows))
 
 
-def run(base):
+def run(base,phone=False):
     plugin = base / "fixture"
     plugin.mkdir()
     for file in [*ROOT.glob("*.luau"), *ROOT.glob("*.css")]:
@@ -88,6 +88,40 @@ def run(base):
         action("fixture")
         ctl("wait", "1200")
         data = report()
+        if phone:
+            # Start with a cached roster. The remote host is offline, but its
+            # team members remain in the drawer and cannot launch new tabs.
+            rows=[{"name":n,"tab":n,"color":i+1,"device":"Bench" if n=="Cloud" else "Desk"}
+                  for i,n in enumerate(("Fern","Lime","Sky","Cloud"))]
+            snap={"schema":1,"source":"Desk","peers":{"desk":"Desk","lab":"Bench"},"revision":5,
+                  "order":["Studio"],"teams":{"Studio":{"lead":"Fern","symbol":"◇","members":rows}}}
+            (plugin/"shared.json").write_text(json.dumps({"snapshot":snap}))
+            action("syncdemo")
+            ctl("size","390","844","1")
+            ctl("phone","on")
+            ctl("ready")
+            ctl("wait","380")
+            action("mobileview")
+            ctl("wait","440")
+            ctl("click",".ph-menu")
+            ctl("wait","480")
+            people=ctl("tree",".ob-person")["nodes"]
+            assert len(people)==4 and any("◆FernDesk" in p["text"] for p in people),people
+            assert any("CloudBench" in p["text"] for p in people)
+            assert ctl("tree",".ob-sync")["count"]==1
+            ctl("click",'.ob-head[aria-label="Studio"]')
+            ctl("wait","260")
+            assert not ctl("tree",".ob-person")["count"]
+            ctl("click",'.ob-head[aria-label="Studio"]')
+            ctl("wait","260")
+            ctl("click",'.ob-person[aria-label^="Lime"]')
+            ctl("wait","480")
+            assert "Lime" in ctl("tree",".ob-current")["nodes"][0]["text"]
+            ctl("click",".ob-view")
+            ctl("wait","320")
+            assert not ctl("tree",".ob-person")["count"] and ctl("tree",".dw-tab")["count"]
+            print("PASS phone drawer, remote roster, collapse, focus, native toggle and no borrowed identity")
+            return
         members = data["channels"]["channels"]["Studio"]["members"]
         assert len({m["color"] for m in members.values()}) == 3
         header = ctl("tree", ".tn-vt .nav-head .lbl")["nodes"][0]
@@ -355,5 +389,7 @@ def run(base):
 
 
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="team-", dir="/tmp") as directory:
+        run(Path(directory),phone=True)
     with tempfile.TemporaryDirectory(prefix="team-", dir="/tmp") as directory:
         run(Path(directory))

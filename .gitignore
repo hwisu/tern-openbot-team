@@ -20,6 +20,8 @@
 !/arrange.css
 !/teams.luau
 !/directory.luau
+!/mobile.luau
+!/mobile.css
 !/host.luau
 !/compose.luau
 !/draft.luau

@@ -181,7 +181,8 @@ function M.refresh(cx,db)
                 end
             end
             if n then colors[n]=true end
-            table.insert(items,{name=channel,sel=sel,n=n,shape=M.symbol(channel,db),lead=lead})
+            table.insert(items,{name=channel,sel=sel,n=n,shape=M.symbol(channel,db),lead=lead,
+                title=label,device=n and store.device(r.host)})
             local group=groups[r.s.id] or {sel={},shape=M.symbol(devices.channel(db,r.host,r.s.name),db)}
             groups[r.s.id]=group
             table.insert(group.sel,sel)
@@ -208,6 +209,14 @@ function M.refresh(cx,db)
             used[v.name][n]=true
         end
         local color=M.colors[n] or M.colors[1]
+        -- The phone drawer uses its own rows. Leave the original icon,
+        -- status, gestures and click target intact. Only style known tabs.
+        if v.device and not v.title:find(",",1,true) and not v.title:find("、",1,true) then
+            local title=quote(v.title)
+            local row='#tn-drawer .dw-tab:is([aria-label="'..title..'"],[aria-label^="'..title..', "],[aria-label^="'..title..'、"]) .dw-tt'
+            table.insert(css,row..'::before { content:"'..quote(v.shape)..(v.lead and ' ◆' or '')..'"; color:light-dark('..color[2]..','..color[3]..'); margin-right:6px; }')
+            table.insert(css,row..'::after { content:"'..quote(v.device)..'"; color:var(--t3); font-size:11px; margin-left:6px; }')
+        end
         if v.lead then
             local title='.tn-vt '..v.sel..' > .vtx > .lbl'
             table.insert(css,title..' { font-weight:600; }')
