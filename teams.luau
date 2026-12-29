@@ -52,7 +52,7 @@ local function move(cx,person,to,revision)
     local src,dst,who=db.channels[person.from],db.channels[to],person.who
     if src==dst then return end
     if not src or not dst or src.archived or dst.archived or not src.members[who] then error("채널을 확인하세요.",0) end
-    if route.live[src.name] or route.live[to] then error("진행 중인 배정이 있습니다.",0) end
+    if route.busy(src.name) or route.busy(to) then error("진행 중인 배정이 있습니다.",0) end
     if src.lead==who and #store.names(src.members)>1 then error("다음 조율자를 먼저 지정하세요.",0) end
     if dst.members[who] then error("대상 팀에 같은 이름이 있습니다.",0) end
     local m=src.members[who]

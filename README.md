@@ -126,7 +126,8 @@ echo '{"id":"<request id>"}' | python3 "$link" read_reply
 ```
 
 - `team_members`에서 현재 탭이 속한 활성 팀과 상대의 대기 상태를 확인합니다. `send_message`로 한 명에게 보냅니다. `pending`은 완료 여부를 확인 중이라는 뜻입니다. 같은 요청을 반복하지 말고 `read_reply`로 조회하세요. 플러그인을 다시 불러오면 최근 1시간 이내의 미완료 MCP 요청에 대해 같은 팀과 양쪽 탭이 유지된 경우에만 마지막 답장의 확인 번호를 대조합니다. 그 사이 새 대화가 오갔다면 상대 탭도 확인하세요.
-- 발신 탭은 Tern이 전달한 기기와 페인 번호로 확인합니다. 개인 메시지는 같은 팀에 등록된 대화로만 보냅니다. 다른 팀에는 `#채널명`으로 해당 팀의 조율자에게 요청할 수 있습니다. 배정받은 작업을 다시 위임할 수 없습니다. 한 채널에서 동시에 한 건만 진행합니다. 관리 창이 열려 있고 양쪽이 연결돼 있어야 합니다. 원격 수신함은 4초 간격으로 확인합니다. 키 입력을 전송하는 기능은 없습니다.
+- 여러 팀원에게 독립된 일을 맡길 때는 각자에게 `send_message`를 먼저 보내고 요청별 `id`를 보관합니다. `pending`과 `accepted: true`를 함께 받으면 수신 탭이 요청을 접수한 상태입니다. 이후 각 `id`로 `read_reply`를 호출합니다. `pending`만으로는 접수를 확정할 수 없습니다. 최종 결과는 `done`에서 확인하세요. 답장 순서는 발송 순서와 다를 수 있습니다.
+- 발신 탭은 Tern이 전달한 기기와 페인 번호로 확인합니다. 개인 메시지는 같은 팀에 등록된 대화로만 보냅니다. 다른 팀에는 `#채널명`으로 해당 팀의 조율자에게 요청할 수 있습니다. 배정받은 작업을 다시 위임할 수 없습니다. 채널별 조율 작업은 한 건씩, 서로 다른 팀원에 대한 개별 요청은 채널의 동시 작업 수 안에서 병렬로 진행합니다. 동일한 탭에 작업을 겹쳐 보내지 않습니다. 관리 창이 열려 있고 양쪽이 연결돼 있어야 합니다. 원격 수신함은 평소 4초 간격으로 확인하고 요청을 발견하면 최대 8건까지 이어서 확인합니다. 키 입력을 전송하는 기능은 없습니다.
 - 각 기기의 사용자 계정과 해당 계정에서 실행되는 프로그램을 신뢰할 수 있을 때만 켜세요. 같은 OS 사용자 권한으로 로컬 파일과 환경 변수를 바꿀 수 있습니다. 이 연결은 사용자 간 격리 기능을 제공하지 않습니다. 수신자가 자신의 계정과 권한으로 실제 작업을 실행할 수 있습니다. 승인 범위를 확인하고 비밀이나 개인 메모리는 전달하지 마세요.
 - 요청과 답장 파일은 개인 플러그인 데이터 폴더의 `link`에 보관됩니다. 2시간이 넘은 파일은 다음 요청 때 정리됩니다. 연결 해제는 각 기기에서 `python3 "$(tern plugin dir)/openbot-team/team_mcp.py" remove`를 실행하세요. 진행 중인 작업은 별도로 확인하세요.
 
@@ -146,7 +147,7 @@ Use the coordinator command for normal operation. For delegation from an existin
 OPENBOT_TEAM {"channel":"Studio","tasks":[{"to":"Reviewer","task":"Review the agreed scope"}]}
 ```
 
-Only a configured coordinator can submit this line. Enable this only for a trusted chat. A matching final line can start real work with each recipient's own account, permissions and usage limits. Routed turns include a request ID. Each worker must return the confirmation marker in its prompt. Limit of four delegation rounds, 16 tasks per round and one active request per channel in a window. A reload stops tracking pending work.
+Only a configured coordinator can submit this line. Enable this only for a trusted chat. A matching final line can start real work with each recipient's own account, permissions and usage limits. Routed turns include a request ID. Each worker must return the confirmation marker in its prompt. Limits are four delegation rounds, 16 tasks per round and one active coordinator plan per channel in a window. Direct requests to different members share the worker limit. Reloading interrupts plan tracking. Recent MCP direct replies can be recovered by receipt without resending the prompt.
 
 ## Data and verification
 

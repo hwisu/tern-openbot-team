@@ -78,7 +78,7 @@ end
 -- Evidence expires with this window. Matching names or a reused folder
 -- alone never let a different session inherit a binding.
 local observed={}
-function M.followRenames(cx,db,jobs)
+function M.followRenames(cx,db,busy)
     local hosts,sessions,previous,counts={},{},{},{}
     for _,h in ipairs(cx.hosts:list()) do
         if h.state=="connected" then hosts[h.id]=M.hostKey(h) end
@@ -104,7 +104,7 @@ function M.followRenames(cx,db,jobs)
             if c.archived or (db.channels[s.name] and s.name~=c.name) then continue end
             for _,m in pairs(c.members) do
                 if M.equal(m,last) then
-                    if jobs[c.name] then previous[t.pane]=last
+                    if busy(c.name) then previous[t.pane]=last
                     else m.session=s.name dirty=true end
                 end
             end

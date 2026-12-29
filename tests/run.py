@@ -38,6 +38,20 @@ def run(base,phone=False):
         manifest.replace('host = "host.luau"', 'host = "echo.luau"') + '\n[[blocks]]\nid = "echo"\ntitle = "Mock"\n')
     with (plugin / "window.luau").open("a") as file:
         file.write("\n" + (ROOT / "tests/fixture.luau").read_text())
+    # Hold the arrival of two real replies at the controller. The headless
+    # daemon suspends background block timers. The test controls arrival
+    # order without replacing dispatch, reservation, receipt checks or MCP.
+    path=plugin/"route.luau"
+    code=path.read_text()
+    point="            collected=true"
+    assert code.count(point)==1
+    path.write_text(code.replace(point, """
+            local gate=prompt:match("WAIT_FOR_(%w+)")
+            if gate and not tern.fs.exists(tern.plugin.dir.."/release-"..gate) then
+                tern.timer(200,function(freshCx) collect(reply,why,freshCx) end)
+                return
+            end
+""" + point))
     socket = base / "test.sock"
     with (base / "log").open("w") as log:
         server = subprocess.Popen(["tern", "serve", "--control", socket, "--out", base / "shots"],
@@ -273,7 +287,7 @@ def run(base,phone=False):
         action("linktest")
         links = json.loads((plugin/"link-test.json").read_text())
 
-        def mcp(pane, tool, **arguments):
+        def mcp(pane, tool, *, collect=True, **arguments):
             messages = [{"id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}},
                         {"method":"notifications/initialized"},{"id":2,"method":"tools/list"},
                         {"id":3,"method":"tools/call","params":{"name":tool,"arguments":arguments}}]
@@ -292,7 +306,9 @@ def run(base,phone=False):
             assert hello["protocolVersion"]=="2025-06-18" and {i["name"] for i in tools["tools"]}=={
                 "team_members","ob","send_message","read_reply"}
             data=json.loads(reply["content"][0]["text"])
-            if data["state"]=="pending":
+            if data["state"]=="pending" and tool!="read_reply" and collect:
+                return mcp(pane,"read_reply",id=data["id"])
+            if data["state"]=="pending" and collect:
                 print([s[:180] for s in (base/"log").read_text().splitlines() if any(i in s.lower() for i in ("warn", "error", "fail", "except", "panic"))][-8:])
                 status=report()
                 print("pending",status["jobs"],[(r["label"],r["state"]) for r in status["rows"]],[(k,[x["kind"] for x in v[-3:]])for k,v in status["messages"].items()])
@@ -345,6 +361,31 @@ def run(base,phone=False):
         assert report()["messages"]["Library"][-2]["who"]=="Studio / Lime"
         action("obchannel")
         print("PASS #channel to its leader, cross-team request, delegation and local-leader handling")
+        action("paralleltest")
+        before=len(report()["messages"]["Studio"])
+        def send_slow(to):
+            receipt=mcp(links["Fern"],"send_message",channel="Studio",to=to,
+                        message="WAIT_FOR_"+to,collect=False)
+            assert receipt["state"]=="pending" and receipt.get("accepted") and receipt["to"]==to,receipt
+            return receipt["id"]
+
+        one=send_slow("Lime")
+        two=send_slow("Sky")
+        assert one!=two and set(report()["pending"])=={one,two}
+        assert mcp(links["Fern"],"ob",message="#Lime duplicate")["state"]=="error"
+        assert mcp(links["Lime"],"read_reply",id=two)["state"]=="error"
+        fast=mcp(links["Fern"],"ob",message="#Bench hello")
+        assert fast.get("reply")=="Verified" and fast.get("from")=="Cloud",fast
+        assert set(report()["pending"])=={one,two}
+        for to,key,remaining in [("Sky",two,{one}),("Lime",one,set())]:
+            (plugin/("release-"+to)).touch()
+            answer=mcp(links["Fern"],"read_reply",id=key)
+            assert answer.get("from")==to and answer.get("reply")==to,answer
+            assert set(report()["pending"])==remaining
+        events=report()["messages"]["Studio"][before:]
+        assert len(events)==6 and [m["who"] for m in events[3:]]==["Cloud","Sky","Lime"],events
+        assert not report()["jobs"]
+        print("PASS two outstanding local sends, remote reply first, duplicate guard and reverse-order collection")
         action("home")
         ctl("click", '.nav-row[aria-label^="Default"]')
         ctl("wait", "250")

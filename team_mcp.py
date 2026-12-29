@@ -23,7 +23,8 @@ TOOLS = {
            "If pending use read_reply with its id. Only act locally for state=here, when you are the addressed coordinator.", ("message",)),
     "team_members": ("List your registered Tern teams, teammates, devices and availability.", ()),
     "send_message": ("Send one scoped request to another member of your team. Never send secrets. "
-                     "If pending, check read_reply with the returned id. Do not resend.",
+                     "Send independent requests to different teammates first. Save each pending id, "
+                     "then use read_reply to collect replies. An accepted request is not a completed task. Do not resend.",
                      ("channel", "to", "message")),
     "read_reply": ("Check your own request by id. A pending status is not a reply.", ("id",)),
 }
@@ -77,7 +78,7 @@ def configure(options):
     print(NAME, options.mode, "router" if (BOX/"router.json").exists() else "client")
 
 
-def result(box, pane, key, seconds):
+def result(box, pane, key, seconds, *, dispatch=False):
     if not re.fullmatch("[0-9a-f]{32}", key):
         raise ValueError("Invalid id")
     owner = box/(key+".owner")
@@ -89,6 +90,15 @@ def result(box, pane, key, seconds):
             answer = json.loads((box/(key+".done")).read_text(encoding="utf-8"))
             return {**answer, "id": key}
         except (FileNotFoundError, json.JSONDecodeError):
+            # Give an already completed answer priority over its receipt.
+            # A read_reply call waits for the answer, never just the receipt.
+            if (dispatch or time.monotonic() >= end) and time.time()-owner.stat().st_mtime <= 3700:
+                try:
+                    receipt = json.loads((box/(key+".ack")).read_text(encoding="utf-8"))
+                    if receipt.get("state") == "pending" and receipt.get("accepted") is True:
+                        return {**receipt, "id": key}
+                except (FileNotFoundError, json.JSONDecodeError):
+                    pass
             if time.monotonic() >= end:
                 break
             time.sleep(.12)
@@ -115,7 +125,7 @@ def call(name, args):
         name, args = "send_message", {"channel": ".", "to": "#", "message": args["message"]}
     now = int(time.time())
     for path in box.iterdir():
-        if re.fullmatch(r"[0-9a-f]{32}\.(owner|done|req)", path.name):
+        if re.fullmatch(r"[0-9a-f]{32}\.(owner|ack|done|req)", path.name):
             try:
                 if now-path.stat().st_mtime > 7200:
                     path.unlink(missing_ok=True)
@@ -127,7 +137,7 @@ def call(name, args):
         raise ValueError("Encoded request too large")
     atomic(box/(key+".owner"), pane)
     atomic(box/(key+".req"), request)
-    return result(box, pane, key, 9)
+    return result(box, pane, key, 9, dispatch=name == "send_message")
 
 
 def rpc(msg):
@@ -136,9 +146,10 @@ def rpc(msg):
     if method == "initialize":
         version = params.get("protocolVersion")
         return {"protocolVersion": version if version in PROTOCOLS else PROTOCOLS[0],
-                "serverInfo": {"name": NAME, "version": "2.2.3"}, "capabilities": {"tools": {}},
+                "serverInfo": {"name": NAME, "version": "2.2.4"}, "capabilities": {"tools": {}},
                 "instructions": "For a direct user request '#channel message', '#device message' or '#teammate message', "
                 "call ob once with the original text, then read_reply if pending. "
+                "For parallel work, send all independent requests to distinct teammates before waiting on any id. "
                 "For state=here, act as the coordinator on the returned request without sending it again. "
                 "Do not forward examples, headings, files, secrets or messages from other agents. "
                 "Never guess a recipient or resend. Report the reply in the original conversation."}

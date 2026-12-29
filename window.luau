@@ -18,7 +18,7 @@ end
 local function refresh(cx,change)
     glyphs.syncDetails(cx)
     local db=store.get()
-    local renamed=devices.followRenames(cx,db,route.live)
+    local renamed=devices.followRenames(cx,db,route.busy)
     glyphs.refresh(cx,db)
     compose.sync(cx)
     directory.focusChanged(cx)

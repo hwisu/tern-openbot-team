@@ -26,11 +26,13 @@ local function take()
 end
 function M.handle(d)
     if not fs.exists(root.."enabled") then return {disabled=true} end
-    if d.op=="link.answer" then
+    if d.op=="link.answer" or d.op=="link.accepted" then
         if not owner(d.id,d.pane) or type(d.answer)~="table" then return {error="expired"} end
         local body=tern.json.encode(d.answer)
         if #body>65536 then return {error="size"} end
-        fs.write(root..d.id..".done",body)
+        -- Keep receipts separate. A late remote acknowledgement cannot
+        -- replace the actual reply, even when the two cross on the wire.
+        fs.write(root..d.id..(d.op=="link.accepted" and ".ack" or ".done"),body)
         return {ok=true}
     end
     return {request=take()}

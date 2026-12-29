@@ -1,6 +1,6 @@
 schema = 1
 id = "openbot-team"
-version = "2.2.3"
+version = "2.2.4"
 name = "OpenBot Team"
 description = "Channel orchestration and cross-host messages in Tern's native sessions"
 icon = "sparkle"

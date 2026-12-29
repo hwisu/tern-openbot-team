@@ -3,7 +3,7 @@
 local enabled=tern.plugin.data.."/share-roster"
 local mailbox=require("./mailbox")
 tern.on("message",function(ev)
-    if type(ev.data)=="table" and (ev.data.op=="link.poll" or ev.data.op=="link.answer") then
+    if type(ev.data)=="table" and (ev.data.op=="link.poll" or ev.data.op=="link.answer" or ev.data.op=="link.accepted") then
         return mailbox.handle(ev.data)
     end
     local d=ev.data

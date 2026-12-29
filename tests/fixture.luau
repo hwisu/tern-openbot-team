@@ -5,6 +5,10 @@ local function verify(cx)
         table.insert(out.rows,{label=row.label,cwd=row.a.cwd,tab=row.t.name,state=row.state,pane=row.pane})
     end
     for k,j in pairs(route.live) do out.jobs[k]={phase=j.phase,pending=j.pending,round=j.round} end
+    for k,group in pairs(route.singles) do
+        for name,j in pairs(group) do out.jobs[k.."/"..name]={phase=j.phase,id=j.id} end
+    end
+    out.pending=tern.kv.get("linkPending") or {}
     for _,c in pairs(out.channels.channels) do out.messages[c.name]=store.feed(c) end
     for _,h in ipairs(cx.hosts:list()) do table.insert(out.hosts,h.kind) end
     tern.fs.write(tern.plugin.dir.."/report.json",tern.json.encode(out,true))
@@ -94,6 +98,11 @@ command("recoverreceipt","Reattach after losing the pending wait",function(cx)
     tern.fs.write(store.data.."/link/"..key..".owner",pane)
     tern.kv.set("linkPending",{Studio={id=last.id,key=key,pane=pane,host=sender.host,sender="Lime",to="Cloud",
         target=bridge.native(receiver.pane),config=tern.sha256(tern.json.encode(c)),started=os.time()-15}})
+end)
+command("paralleltest","Set channel concurrency",function()
+    local db=store.get()
+    db.channels.Studio.parallel=3
+    store.save(db)
 end)
 command("remoteagent","Remote fixture",function(cx)
     cx.sessions:rename(cx.sessions:current().id,"Studio")

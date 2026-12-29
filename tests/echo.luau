@@ -30,7 +30,7 @@ tern.block.define("echo",{
             local id=t.q:match(" · (%x+)%]")
             local marker=t.q:match("OB_RESULT_%x+_%d+") or t.q:match("OB_REPLY_%x+")
             local report=t.q:match("OB_REPORT_%x+")
-            if marker then t.a="Verified\n"..marker
+            if marker then t.a=(t.q:match("WAIT_FOR_(%w+)") or "Verified").."\n"..marker
             elseif report and t.q:find("channel check",1,true) then
                 t.a="Lead received\n"..report
             elseif t.q:find("팀 결과",1,true) then

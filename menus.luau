@@ -23,7 +23,7 @@ local function ask(cx,options,fn)
 end
 
 local function save(cx,db,c)
-    if route.live[c.name] then error("진행 중인 요청이 끝난 뒤 채널을 변경하세요.",0) end
+    if route.busy(c.name) then error("진행 중인 요청이 끝난 뒤 채널을 변경하세요.",0) end
     store.save(db)
     changed(cx,c.name)
 end
@@ -374,13 +374,20 @@ function M.status(cx)
         local j=route.live[name]
         table.insert(items,{label=name,detail=j.phase,channel=name,group="진행 중"})
         for _,t in ipairs(j.tasks) do table.insert(items,{label=t.to,detail=t.state,who=t.to,channel=name}) end
-        table.insert(items,{label=name.." · 취합 중단",detail="실행 중인 탭은 유지",stop=name})
+        table.insert(items,{label=name.." · 취합 중단",detail="실행 중인 탭은 유지",stop=name,id=j.id})
+    end
+    for _,name in ipairs(store.names(route.singles)) do
+        for _,to in ipairs(store.names(route.singles[name])) do
+            local j=route.inbox(name,to)
+            table.insert(items,{label=name.." → "..to,detail=j.phase,channel=name,group="개별 요청"})
+            table.insert(items,{label=to.." · 답장 확인 중단",detail="실행 중인 탭은 유지",stop=name,to=to,id=j.id})
+        end
     end
     for _,e in ipairs(tern.kv.get("history_v2") or {}) do
-        table.insert(items,{label=e.channel.." · "..e.state,detail=e.time.." · "..e.lead.." · "..e.count.."건",channel=e.channel,group="최근 요청"})
+        table.insert(items,{label=e.channel.." · "..e.state,detail=e.time.." · "..(e.to or e.lead).." · "..e.count.."건",channel=e.channel,group="최근 요청"})
     end
     ask(cx,{items=items,placeholder="요청 현황"},function(fresh,v)
-        if v.stop then route.cancel(fresh,v.stop)
+        if v.stop then route.cancel(fresh,v.stop,v.to,v.id)
         elseif v.who then M.member(fresh,v.channel,v.who)
         else M.messages(fresh,v.channel) end
     end)

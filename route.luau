@@ -1,6 +1,8 @@
 local store = require("./store")
 local devices = require("./devices")
-local M = {live={}}
+-- One coordinator plan per channel. Single-recipient messages have independent
+-- lifetimes, including when a coordinator is waiting on another team member.
+local M = {live={}, singles={}}
 local held, seen, serial = {}, {}, 0
 local sendLead, acceptPlan, pump
 local function message(cx,level,title,detail)
@@ -18,8 +20,21 @@ local function answerBody(text)
         or footer:find("토큰",1,true) or footer:match("^%d+%.?%d*s · .+%d%d:%d%d")) then return trim(body) end
     return s
 end
+function M.inbox(name,to)
+    local group=M.singles[name]
+    return group and group[to]
+end
+function M.busy(name)
+    return M.live[name] or M.singles[name]
+end
+local function occupied(name)
+    local count=M.live[name] and M.live[name].pending or 0
+    for _ in pairs(M.singles[name] or {}) do count+=1 end
+    return count
+end
 local function alive(j)
-    return M.live[j.name] == j
+    if j.to then return M.inbox(j.name,j.to)==j end
+    return M.live[j.name]==j
 end
 local function prefix(j)
     return "[" .. j.name .. " · " .. j.id .. "] "
@@ -30,12 +45,20 @@ local function same(j)
 end
 local function finish(cx,j,state,detail)
     if not alive(j) then return end
-    M.live[j.name] = nil
+    if j.to then
+        local group=M.singles[j.name]
+        group[j.to]=nil
+        if not next(group) then M.singles[j.name]=nil end
+        local plan=M.live[j.name]
+        if plan then tern.timer(1,function(fresh) pump(fresh,plan) end) end
+    else
+        M.live[j.name]=nil
+    end
     if state~="완료" then store.post(j.c,j.id,"OpenBot",state,detail or "") end
     for pane,owner in pairs(held) do
         if owner==j then held[pane]=nil end
     end
-    local entry = {channel=j.name, id=j.id, lead=j.c.lead, state=state, time=os.date("%m-%d %H:%M"),
+    local entry = {channel=j.name, id=j.id, lead=j.c.lead, to=j.to, state=state, time=os.date("%m-%d %H:%M"),
         count=j.count, failed=j.failed, round=j.round}
     local log = tern.kv.get("history_v2") or tern.json.array()
     table.insert(log,1,entry)
@@ -47,19 +70,30 @@ local function finish(cx,j,state,detail)
     message(cx,state=="완료" and "success" or "warning",prefix(j) .. state,detail or j.c.lead)
 end
 
-function M.cancel(cx,name)
-    local j=M.live[name]
+function M.cancel(cx,name,to,id)
+    local j
+    if to then j=M.inbox(name,to) else j=M.live[name] end
+    if id and (not j or id~=j.id) then return end
     if j then finish(cx,j,"취합 중단","새 배정과 자동 취합을 중지했습니다. 이미 전달된 작업은 각 탭에서 관리하세요.") end
 end
 
-local function job(c)
+local function job(c,to)
     if not store.active(c) then error("활성 채널에서 오케스트레이터를 먼저 지정하세요.",0) end
-    if M.live[c.name] then error("이 채널의 요청이 진행 중입니다. 진행 상황을 확인하세요.",0) end
+    if to then
+        if M.inbox(c.name,to) then error(to.."의 답장을 기다리고 있습니다.",0) end
+        if occupied(c.name)>=c.parallel then error("팀의 동시 작업 한도에 도달했습니다.",0) end
+    elseif M.live[c.name] then error("이 채널의 조율 요청이 진행 중입니다.",0) end
     serial += 1
     local j = {name=c.name, c=c, config=tern.json.encode(c), rules=store.rules(c),
         id=tern.sha256(c.name .. tostring(tern.now()) .. tostring(os.time()) .. tostring(serial)):sub(1,10),
         round=0,count=0,failed=0,tasks={},plans={},phase="준비",pending=0}
-    M.live[c.name]=j
+    if to then
+        j.to=to
+        M.singles[c.name]=M.singles[c.name] or {}
+        M.singles[c.name][to]=j
+    else
+        M.live[c.name]=j
+    end
     return j
 end
 
@@ -96,6 +130,11 @@ local function send(cx,j,m,prompt,done,task,marker,restore)
             return
         end
         if task then task.state=answer.status=="accepted" and "응답 대기" or "전달 대기" end
+        if j.onAccepted and not restore then
+            local acknowledge=j.onAccepted
+            j.onAccepted=nil
+            pcall(acknowledge,fresh,answer.status)
+        end
         local collected=false
         local function collect(reply,why,nextCx)
             if collected or not alive(j) or held[pane]~=j then return end
@@ -210,7 +249,7 @@ pump=function(cx,j)
     if not alive(j) or j.phase~="팀 작업 중" then return end
     if not same(j) then finish(cx,j,"설정 변경으로 중단") return end
     for _,t in ipairs(j.tasks) do
-        if j.pending>=j.c.parallel then break end
+        if occupied(j.name)>=j.c.parallel then break end
         if t.state=="대기" then
             j.pending+=1
             t.state="연결 중"
@@ -219,6 +258,9 @@ pump=function(cx,j)
         end
     end
     if j.pending>0 then return end
+    -- A direct message can occupy the last slot before the first task starts.
+    -- Its completion schedules a new pump. Do not report an unsent assignment.
+    for _,t in ipairs(j.tasks) do if t.state=="대기" then return end end
     local reports=tern.json.array()
     for _,t in ipairs(j.tasks) do
         local body=t.result or "응답 없음"
@@ -262,6 +304,7 @@ function M.start(cx,c,text,link)
     if trim(text)=="" or #text>12000 then error("요청은 1~12000바이트로 입력하세요.",0) end
     local j=job(c)
     j.onResult=link and link.complete
+    j.onAccepted=link and link.accepted
     store.post(c,j.id,link and link.sender or "나","요청",text)
     sendLead(cx,j,(link and "채널 요청 · "..link.sender or "사용자 요청").."\n"..text)
     if alive(j) then message(cx,"info",prefix(j)..j.c.lead,"진행 상황은 OpenBot · 작업 현황에서 확인하세요.") end
@@ -271,10 +314,11 @@ function M.direct(cx,c,name,text,link)
     if (not (link and link.restore) and (trim(text)=="" or #text>12000)) or not c.members[name] then error("수신자와 메시지를 확인해 주세요.",0) end
     if name==c.lead and not link then return M.start(cx,c,text) end
     if not store.active(c) then error("오케스트레이터를 먼저 지정하세요.",0) end
-    local j=job(c)
+    local j=job(c,name)
     local sender=link and link.sender or "나"
     if link then
         j.onResult=link.complete
+        j.onAccepted=link.accepted
         if link.restore then j.id=link.id else link.record(j.id) end
     end
     local marker="OB_REPLY_"..j.id

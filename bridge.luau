@@ -21,12 +21,23 @@ local function native(pane)
 end
 M.native=native
 local function pending()
-    return tern.kv.get("linkPending") or {}
+    local jobs={}
+    for key,r in pairs(tern.kv.get("linkPending") or {}) do
+        -- 2.2.3 indexed the one outstanding request by channel name.
+        r.channel=r.channel or key
+        jobs[r.key]=r
+    end
+    return jobs
 end
-local function remember(name,entry)
+local function remember(key,entry)
     local saved=pending()
-    saved[name]=entry
+    saved[key]=entry
     tern.kv.set("linkPending",saved)
+end
+local function waiting(channel,to)
+    for _,r in pairs(pending()) do
+        if r.channel==channel and r.to==to then return r end
+    end
 end
 -- Parse only an explicit address submitted to MCP. Never scan transcripts.
 -- The remote display directory cannot create a send target. Only local
@@ -75,7 +86,7 @@ function M.resolve(c,sender,line,channels)
     if names[1]==sender then error("자기 자신에게 보낼 수 없습니다.",0) end
     return names[1],body,nil
 end
-local function deliver(cx,host,q,complete,restore)
+local function deliver(cx,host,q,complete,restore,accepted)
     local scan=devices.scan(cx)
     local args=q.args
     if type(args)~="table" then error("잘못된 요청",0) end
@@ -119,10 +130,11 @@ local function deliver(cx,host,q,complete,restore)
                 return
             end
             local row,why=devices.find(scan,lead)
-            if not row or row.a.state~="idle" or route.reserved(row.pane) or pending()[dest.name] then
+            if not row or row.a.state~="idle" or route.reserved(row.pane) or waiting(dest.name,dest.lead) then
                 error(dest.lead.." · "..(not row and why or "조율자가 대기 중일 때만 요청할 수 있습니다."),0)
             end
-            route.start(cx,dest,args.message,{sender=match.name.." / "..sender,complete=complete})
+            route.start(cx,dest,args.message,{sender=match.name.." / "..sender,complete=complete,
+                accepted=function(fresh,status) accepted(fresh,status,dest.name,dest.lead) end})
             return
         end
     end
@@ -130,26 +142,30 @@ local function deliver(cx,host,q,complete,restore)
     if not m or args.to==sender or devices.equal(m,match.members[sender]) then error("같은 팀의 다른 구성원을 지정하세요.",0) end
     local receiver,why=devices.find(scan,m)
     if not receiver or (not restore and receiver.a.state~="idle") then error(why or "상대가 대기 중일 때만 보낼 수 있습니다.",0) end
-    local previous=pending()[match.name]
-    if previous and not restore then error("이전 답장 확인 중입니다.",0) end
-    if restore and (not previous or previous.sender~=sender or previous.target~=native(receiver.pane)
+    local previous=waiting(match.name,args.to)
+    if not restore and (previous or route.reserved(receiver.pane) or pending()[q.id]) then
+        error(args.to.."에게 보낸 요청이 진행 중입니다. 다른 팀원에게는 보낼 수 있습니다.",0)
+    end
+    if restore and (not previous or previous.key~=q.id or previous.host~=host or previous.pane~=q.pane
+        or previous.sender~=sender or previous.target~=native(receiver.pane)
         or previous.config~=tern.sha256(tern.json.encode(match))) then error("팀 또는 대상이 변경되었습니다.",0) end
     route.direct(cx,match,args.to,args.message,{sender=sender,
         restore=restore and receiver,id=previous and previous.id,
         record=function(id)
-            remember(match.name,{id=id,key=q.id,pane=q.pane,host=host,sender=sender,to=args.to,
+            remember(q.id,{id=id,key=q.id,channel=match.name,pane=q.pane,host=host,sender=sender,to=args.to,
                 target=native(receiver.pane),config=tern.sha256(tern.json.encode(match)),started=os.time()})
         end,
+        accepted=function(fresh,status) accepted(fresh,status,match.name,args.to) end,
         complete=function(fresh,result)
-            remember(match.name,nil)
+            remember(q.id,nil)
             complete(fresh,result)
         end})
 end
 local function handle(cx,h,q,restore)
     local host=devices.hostKey(h)
-    local function reply(fresh,answer)
+    local function reply(fresh,answer,op)
         if not allowed(host) then return end
-        local d={op="link.answer",id=q.id,pane=q.pane,answer=answer}
+        local d={op=op or "link.answer",id=q.id,pane=q.pane,answer=answer}
         if host=="local" then mailbox.handle(d) return end
         for _,peer in ipairs(fresh.hosts:list()) do
             if devices.hostKey(peer)==host and peer.id==h.id and peer.state=="connected" then
@@ -158,11 +174,14 @@ local function handle(cx,h,q,restore)
             end
         end
     end
-    local ok,reason=pcall(deliver,cx,host,q,reply,restore)
+    local function accepted(fresh,status,channel,to)
+        reply(fresh,{state="pending",accepted=true,delivery=status,channel=channel,to=to},"link.accepted")
+    end
+    local ok,reason=pcall(deliver,cx,host,q,reply,restore,accepted)
     if not ok and not restore then reply(cx,{state="error",error=tostring(reason)}) end
 end
 local busy={}
-local function listen(cx,h)
+local function listen(cx,h,budget)
     local host=devices.hostKey(h)
     if not host or h.state~="connected" or busy[host] or not allowed(host) then return end
     if host=="local" then
@@ -177,6 +196,9 @@ local function listen(cx,h)
         for _,peer in ipairs(fresh.hosts:list()) do
             if peer.id==h.id and peer.state=="connected" and devices.hostKey(peer)==host then
                 handle(fresh,peer,res.request)
+                -- Drain a burst without charging the 4 s idle poll interval
+                -- against every remote request's 20 s dispatch deadline.
+                if budget>1 then listen(fresh,peer,budget-1) end
                 return
             end
         end
@@ -185,13 +207,13 @@ end
 -- Reattach only to a recorded sender and recipient after reload. No
 -- message body is persisted here and no new prompt is ever submitted.
 local function recover(cx,hosts)
-    for channel,r in pairs(pending()) do
-        if route.live[channel] then continue end
-        if os.time()-r.started>3600 then remember(channel,nil) continue end
+    for key,r in pairs(pending()) do
+        if route.inbox(r.channel,r.to) then continue end
+        if os.time()-r.started>3600 then remember(key,nil) continue end
         if not allowed(r.host) then continue end
         for _,h in ipairs(hosts) do
             if h.state=="connected" and devices.hostKey(h)==r.host then
-                handle(cx,h,{id=r.key,pane=r.pane,action="send_message",args={channel=channel,to=r.to}},true)
+                handle(cx,h,{id=r.key,pane=r.pane,action="send_message",args={channel=r.channel,to=r.to}},true)
                 break
             end
         end
@@ -210,7 +232,7 @@ function M.start(cx)
     local hosts=cx.hosts:list()
     if step==1 then recover(cx,hosts) end
     for _,h in ipairs(hosts) do
-        if h.kind=="local" or step==1 then listen(cx,h) end
+        if h.kind=="local" or step==1 then listen(cx,h,8) end
     end
 end
 return M
