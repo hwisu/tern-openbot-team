@@ -91,7 +91,7 @@ local function model()
             local id="p"..(#editing.rows+1)
             table.insert(editing.rows,{from=name,who=who})
             table.insert(team.items,{name=who,id=id,device=store.device(m.host,m.device),
-                locked=c.lead==who and #names>1,color=m.color or 1})
+                lead=c.lead==who,locked=c.lead==who and #names>1,color=m.color or 1})
         end
     end
     return data

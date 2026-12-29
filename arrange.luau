@@ -18,9 +18,10 @@ local function draw(ui,m)
             local k=r.id
             add(ui,k,key,"div","person"..(r.locked and " locked" or ""))
             add(ui,k.."icon",k,"span","sign col"..r.color,t.shape)
-            add(ui,k.."name",k,"span","person-name",r.name)
+            add(ui,k.."name",k,"span","person-name",(r.lead and "◆ " or "")..r.name)
+            if r.lead then ui.attr(k,"title",r.locked and "조율자 · 다음 조율자를 먼저 지정하세요." or "조율자") end
             add(ui,k.."host",k,"span","origin",r.device)
-            add(ui,k.."grip",k,"span","handle",r.locked and "◆" or "⠿")
+            if not r.locked then add(ui,k.."grip",k,"span","handle","⠿") end
             if not r.locked then ui.drag(k,k,{threshold=4}) end
         end
         if #t.items==0 then add(ui,key.."empty",key,"div","empty","여기로 드래그") end

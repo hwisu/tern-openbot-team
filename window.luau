@@ -15,13 +15,11 @@ local function current(fn)
     return function(cx) menus.current(cx,fn) end
 end
 local function refresh(cx,change)
+    glyphs.syncDetails(cx)
     glyphs.refresh(cx,store.get())
     compose.sync(cx)
     if change then directory.sync(cx,false) end
 end
-local quiet=tern.kv.get("quiet")
-if quiet==nil then quiet=store.root~=nil end
-glyphs.quiet(quiet)
 menus.onChange(refresh)
 teams.changed=refresh
 command("arrange","팀 편집 · 드래그로 이동",teams.toggle)
@@ -45,12 +43,7 @@ command("ask","오케스트레이터에게 요청",current(menus.message))
 command("send","팀원에게 메시지 보내기",current(function(cx,name) menus.team(cx,name,"send") end))
 command("messages","최근 메시지",current(menus.messages))
 command("status","작업 현황",menus.status)
-command("details","실행 내역 접기 전환",function(cx)
-    quiet=not quiet
-    tern.kv.set("quiet",quiet)
-    glyphs.quiet(quiet)
-    cx:toast("info",quiet and "명령 미리보기 접힘" or "Tern 기본 실행 내역 표시","각 작업 제목을 눌러 상세 내용을 확인하세요.")
-end)
+command("details","실행 내역 접기 전환",glyphs.toggleDetails)
 command("compose","원격 채팅 로컬 입력 전환",compose.toggle)
 tern.bind("cmd+alt+m","plugin.openbot-team.compose")
 tern.bind("cmd+alt+j","plugin.openbot-team.details")

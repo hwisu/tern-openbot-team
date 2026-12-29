@@ -22,7 +22,7 @@ tern plugin reload openbot-team
 To match a specific version across computers, clone that tag and install the local directory.
 
 ```sh
-git clone --branch v2.1.1 --depth 1 https://github.com/hwisu/tern-openbot-team.git
+git clone --branch v2.1.2 --depth 1 https://github.com/hwisu/tern-openbot-team.git
 git -C tern-openbot-team rev-parse HEAD
 tern plugin install ./tern-openbot-team
 ```
@@ -40,7 +40,7 @@ Compare the commit IDs. Updates reuse Tern's plugin data directory. Installing a
 ## 팀 이동과 원격 입력
 
 - **⌥⌘U**로 왼쪽 목록에서 **팀 편집**을 켭니다. 이름을 다른 팀 제목이나 팀원 위로 드래그하고 **완료**를 누릅니다. 기존 호스트 안에서 대화 탭을 대상 세션으로 옮깁니다. 없는 세션은 같은 기기에 만듭니다. 작업 폴더와 대화는 유지됩니다. 소속과 글리프 색상, 다음 배정에 적용되는 채널 지침은 바뀝니다.
-- 팀원이 남아 있으면 ◆로 표시된 조율자를 교체한 뒤 옮기세요. 진행 중인 배정, 작업 중인 탭, 잠긴 세션, 다른 팀과 중복 연결된 탭은 먼저 정리해야 합니다. 두 개 이상의 활성 팀이 필요합니다.
+- 팀원이 남아 있으면 평소 목록과 팀 편집에서 이름 앞에 ◆로 표시된 조율자를 교체한 뒤 옮기세요. 진행 중인 배정, 작업 중인 탭, 잠긴 세션, 다른 팀과 중복 연결된 탭은 먼저 정리해야 합니다. 두 개 이상의 활성 팀이 필요합니다.
 - 원격 단독 채팅에서 모델이 감지되면 아래에 로컬 입력칸이 열립니다. **Enter**로 한 번에 보냅니다. 전송 전 초안은 해당 창의 메모리에만 둡니다. 연결이 끊기면 초안을 확인하고 다시 보내세요. 앱 종료나 플러그인 업데이트 전에 초안을 정리하세요.
 - **기본 입력** 또는 **⌥⌘M**으로 원래 입력창으로 전환하면 파일 첨부·여러 줄·슬래시 명령을 사용할 수 있습니다. 일반 SSH 셸과 대화형 터미널의 키 입력은 Tern에서 직접 처리합니다.
 
@@ -73,7 +73,7 @@ Compare the commit IDs. Updates reuse Tern's plugin data directory. Installing a
 ## 표시
 
 - 설정의 **채널 글리프**에서 문자 모양을 바꿉니다. **팀원 관리 → 글리프 색상**에서 색을 바꿉니다. 먼저 등록한 12명은 각자 다른 색을 사용합니다. 같은 표시 이름이 여러 탭에 있으면 고유한 이름을 붙여 주세요.
-- **⌥⌘J** 또는 **OpenBot · 실행 내역 접기 전환**으로 닫힌 작업의 명령 미리보기를 접습니다. Tern의 **설정 → 에이전트 → 채팅 → 작업 접기**를 켜야 합니다. 완료된 작업은 **완료된 작업 접기**로도 줄일 수 있습니다. 실행 내역 자체를 지우지는 않습니다.
+- **⌥⌘J** 또는 **OpenBot · 실행 내역 접기 전환**으로 **설정 → 에이전트 → 채팅**의 **작업 접기**와 **완료된 작업 접기**를 함께 켜거나 끕니다. 접었을 때는 작업 제목을 눌러 원하는 구간만 펼칠 수 있습니다. 원래 기록과 채팅 답변은 유지합니다.
 - CSS 장식은 Tern 1.0.7의 세로 탭 구조에 맞췄습니다. 헤더의 숫자는 탭 수입니다. 탭 추가, 키보드 이동과 드래그는 원래 Tern 세션 단위로 적용됩니다.
 
 ## Optional direct delegation

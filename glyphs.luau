@@ -152,14 +152,19 @@ function M.refresh(cx,db)
             local colors=used[channel] or {}
             used[channel]=colors
             local n=m and m.color
+            local lead=c and c.lead and c.members[c.lead]==m
             local shared=store.shared and store.shared.snapshot.teams[channel]
-            if shared and not n then
+            if shared and not m and r.t.name then
                 for _,entry in ipairs(shared.members) do
-                    if entry.tab==label and entry.device==store.device(r.host) then n=entry.color break end
+                    if entry.tab==label and entry.device==store.device(r.host) then
+                        n=entry.color
+                        lead=entry.name==shared.lead
+                        break
+                    end
                 end
             end
             if n then colors[n]=true end
-            table.insert(items,{name=channel,sel=sel,n=n,shape=M.symbol(channel,db)})
+            table.insert(items,{name=channel,sel=sel,n=n,shape=M.symbol(channel,db),lead=lead})
             local group=groups[r.s.id] or {sel={},shape=M.symbol(r.s.name,db)}
             groups[r.s.id]=group
             table.insert(group.sel,sel)
@@ -185,6 +190,11 @@ function M.refresh(cx,db)
             used[v.name][n]=true
         end
         local color=M.colors[n] or M.colors[1]
+        if v.lead then
+            local title='.tn-vt '..v.sel..' > .vtx > .lbl'
+            table.insert(css,title..' { font-weight:600; }')
+            table.insert(css,title..'::before { content:"◆"; color:light-dark(#926211,#f0c16c); font-size:10px; margin-right:5px; -stencil-vibrancy:none; }')
+        end
         table.insert(css,'.tn-vt '..v.sel..' > .tn-dk.n1 { --ob-icon:"'..quote(v.shape)..'"; --ob-color:light-dark('..color[2]..','..color[3]..'); }')
         table.insert(css,'.tn-vt '..v.sel..' > .tn-dk.n1 > .tn-dk-c { box-shadow:none; }')
         table.insert(css,'.tn-vt '..v.sel..' > .tn-dk.n1 > .tn-dk-c > :is(.ico,.tn-dk-g) { visibility:hidden; }')
@@ -206,17 +216,27 @@ function M.refresh(cx,db)
     if result~=previous then tern.css("channelglyphs",result) previous=result end
 end
 
--- Hide only previews belonging to a closed work header. Opening the header,
--- a step, or the whole window's details switch restores Tern's native view.
-function M.quiet(enabled)
-    local css={}
-    if enabled then
-        local chain=".sf-main .sf-work-head:not(.open)"
-        for _=1,9 do
-            table.insert(css,chain.." + :is(.sf-work-more,.sf-work-line:not(.open):not([data-state=error]),.sf-tool.sf-work-now:is(.st-done,.st-running):not(:has(input,textarea,.sf-action,.sf-confirm))) {display:none !important;}")
-            chain..=" + :is(.sf-work-line,.sf-work-more,.sf-work,.sf-work-shots)"
-        end
-    end
-    tern.css("closedwork",table.concat(css,"\n"))
+-- Let Tern fold completed runs, including long and virtualized transcripts.
+-- Only the active run still previews recent commands. Keep interactive
+-- cards and errors available, and respect a manually expanded header.
+local quiet
+function M.syncDetails(cx)
+    local enabled=cx.settings:get("surface_fold_work") and cx.settings:get("surface_fold_finished")
+    if quiet==enabled then return enabled end
+    tern.css("closedwork",enabled and [[
+.sf-main .sf-work-head:not(.open) + .sf-work-more,
+.sf-main .sf-work-head.working:not(.open) ~ .sf-work-line:not(.open):not([data-kind]):not([data-state=error]),
+.sf-main .sf-work-head.working:not(.open) ~ .sf-tool.sf-work-now:is(.st-done,.st-running):not(:has(input,textarea,.sf-action,.sf-confirm)) {
+    display:none !important;
+}
+]] or "")
+    quiet=enabled
+    return enabled
+end
+function M.toggleDetails(cx)
+    local fold=not M.syncDetails(cx)
+    cx.settings:set_many({surface_fold_work=fold,surface_fold_finished=fold})
+    M.syncDetails(cx)
+    cx:toast("info",fold and "실행 내역 접힘" or "실행 내역 표시",fold and "작업 제목을 눌러 단계별로 확인하세요." or "⌥⌘J로 다시 접을 수 있습니다.")
 end
 return M

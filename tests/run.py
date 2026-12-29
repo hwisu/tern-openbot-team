@@ -9,6 +9,20 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def sample_run(file):
+    # Replay a synthetic Tern surface. Tool names and commands are only labels.
+    nodes = [{"id": r, "k": "col"} for r in ("main","dock","layer")]
+    for i in range(15):
+        nodes.append({"id": f"call{i}", "k": "tool",
+                      "p": {"name": "bash", "title": "Bash", "status": "done",
+                            "target": f"echo SAMPLE{i}", "targetKind": "code", "collapsible": True}})
+    nodes.append({"id": "answer", "k": "md", "p": {"role": "omp.assistant", "text": "Visible answer"}})
+    ops = [["add", n["id"], "s:1" if idx < 3 else "main", None, n] for idx, n in enumerate(nodes)]
+    rows = [{"t":1, "dir":"out", "verb":"o", "body":{"id":"s:1","mode":"inline","role":"omp.session","title":"omp"}},
+            {"t":2, "dir":"out", "verb":"f", "body":{"sf":"s:1","s":1,"ops":ops}}]
+    file.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
 def run(base):
     plugin = base / "fixture"
     plugin.mkdir()
@@ -102,6 +116,18 @@ def run(base):
         action("view")
         ctl("wait", "150")
         print("PASS merged hosts, shared fold, native view toggle")
+        def marked(who):
+            test = f'.nav-row[aria-label^="{who}"] .vtx .lbl'
+            return next(v["fontWeight"] == "600" for v in ctl("dump", test)["elements"] if v["visible"])
+
+        assert marked("Fern") and not marked("Cloud")
+        action("rotate")
+        ctl("wait", "200")
+        assert not marked("Fern") and marked("Cloud")
+        action("rotate")
+        ctl("wait", "200")
+        assert marked("Fern") and not marked("Cloud")
+        print("PASS leader marker follows reassignment across hosts")
         action("guards")
         assert (plugin / "guards.txt").read_text() == "ok"
         print("PASS same-name ambiguity, host and working directory checks")
@@ -188,6 +214,34 @@ def run(base):
                    for m in remote["teams"]["Studio"]["members"])
         assert "Verified" not in str(remote) and "record of" not in str(remote)
         print("PASS private display directory round-trip, three explicit aliases, no messages or paths")
+        action("home")
+        ctl("click", '.nav-row[aria-label^="Default"]')
+        ctl("wait", "250")
+        sample_run(base / "batch.jsonl")
+        ctl("surface-play", base / "batch.jsonl", "until", "2")
+        ctl("wait", "350")
+        def toggle():
+            ctl("key", "Meta+Alt+j")
+            ctl("wait", "550")
+
+        toggle()
+        assert ctl("tree", ".sf-work-head")["count"]
+        assert not ctl("tree", ".sf-work-line")["count"]
+        assert not ctl("tree", ".sf-tool.sf-work-now")["count"]
+        assert any("Visible answer" in n.get("text", "") for n in ctl("tree", ".sf-main .sf-md")["nodes"])
+        ctl("click", ".sf-work-head .sf-work-label")
+        ctl("wait", "450")
+        assert ctl("tree", ".sf-work-line")["count"] >= 14
+        ctl("click", ".sf-work-head .sf-work-label")
+        ctl("wait", "450")
+        assert not ctl("tree", ".sf-work-line")["count"]
+        toggle()
+        assert ctl("tree", ".sf-tool")["count"] == 15
+        toggle()
+        assert not ctl("tree", ".sf-tool")["count"]
+        assert not ctl("tree", ".sf-work-line")["count"]
+        assert any("Visible answer" in n.get("text", "") for n in ctl("tree", ".sf-main .sf-md")["nodes"])
+        print("PASS long Bash run, manual expansion and keyboard hide/show")
     finally:
         if server.poll() is None:
             try:

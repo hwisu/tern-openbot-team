@@ -97,3 +97,10 @@ command("readback","Read",function(cx)
         end)
     end
 end)
+command("rotate","Switch lead",function(cx)
+    local db=store.get()
+    local c=db.channels.Studio
+    c.lead=c.lead=="Fern" and "Cloud" or "Fern"
+    store.save(db)
+    refresh(cx)
+end)
