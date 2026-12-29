@@ -1,0 +1,44 @@
+-- No provider: a real Tern chat block with deterministic replies.
+local ui=tern.ui
+tern.block.define("echo",{
+    mode="inline",chat=true,features={"edit","undo","send"},
+    init=function(cx,args) return {turns={},busy=false} end,
+    title=function() return "Mock" end,
+    view=function(s)
+        local main={}
+        for i,t in ipairs(s.turns) do
+            table.insert(main,ui.node("col",{key="p"..i,chatPart="prompt"},{ui.text({ui.span(t.q)})}))
+            if t.a then table.insert(main,ui.node("col",{key="a"..i,chatPart="reply"},{ui.md(t.a)})) end
+        end
+        local dock=ui.node("col",{key="composer",composerPart="composer"},{
+            ui.node("editor",{key="draft",text="",sendable=not s.busy}),
+            ui.node("row",{composerPart="bar"},{ui.node("text",{composerPart="model",text="Mock"})}),
+        })
+        return {main=ui.col(main),dock=ui.col({dock})}
+    end,
+    event=function(s,ev,cx)
+        if ev.ev~="send" then return end
+        local t={q=ev.text}
+        table.insert(s.turns,t)
+        s.busy=true
+        cx:status("working",{msg="Fixture"})
+        local function respond()
+            local id=t.q:match(" · (%x+)%]")
+            local marker=t.q:match("OB_RESULT_%x+_%d+") or t.q:match("OB_REPLY_%x+")
+            if marker then t.a="Verified\n"..marker
+            elseif t.q:find("팀 결과",1,true) then
+                t.a=t.q:find("Verified",1,true) and "Merged report" or "No evidence"
+            elseif t.q:find("Delegate to Cloud",1,true) then
+                t.a="OPENBOT_TEAM "..tern.json.encode({channel="Studio",id=id,tasks={{to="Cloud",task="Remote review"}}})
+            elseif t.q=="direct test" then
+                t.a='OPENBOT_TEAM {"channel":"Studio","tasks":[{"to":"Lime","task":"check copy"}]}'
+            else
+                t.a="OPENBOT_TEAM "..tern.json.encode({channel="Studio",id=id,tasks={{to="Lime",task="Review copy"},{to="Sky",task="Check layout"}}})
+            end
+            s.busy=false
+            cx:status("done",{msg="Fixture finished"})
+            cx:render()
+        end
+        respond()
+    end
+})

@@ -1,0 +1,81 @@
+-- Appended only to a throwaway local copy by run.py.
+local function verify(cx)
+    local out={rows={},channels=store.get(),messages={},jobs={},hosts={}}
+    for _,row in ipairs(devices.scan(cx).rows) do
+        table.insert(out.rows,{label=row.label,cwd=row.a.cwd,tab=row.t.name,state=row.state,pane=row.pane})
+    end
+    for k,j in pairs(route.live) do out.jobs[k]={phase=j.phase,pending=j.pending,round=j.round} end
+    for _,c in pairs(out.channels.channels) do out.messages[c.name]=store.feed(c) end
+    for _,h in ipairs(cx.hosts:list()) do table.insert(out.hosts,h.kind) end
+    tern.fs.write(tern.plugin.dir.."/report.json",tern.json.encode(out,true))
+end
+command("fixture","Demo",function(cx)
+    cx.sessions:rename(cx.sessions:current().id,"Studio")
+    for _,name in ipairs({"Fern","Lime","Sky"}) do
+        local pane=cx:new_block("openbot-team.echo",{},"tab")
+        cx.layout:name_tab(cx.session:tab_of(pane),name)
+    end
+    tern.timer(400,function(fresh)
+        local db=store.get()
+        local c=store.new("Studio","Keep a record of the checks.")
+        c.lead="Fern"
+        c.parallel=2
+        for _,r in ipairs(devices.scan(fresh).rows) do
+            c.members[r.label]=devices.binding(r,r.label,"Studio agent")
+        end
+        db.channels[c.name]=c
+        store.save(db)
+        refresh(fresh)
+        verify(fresh)
+    end)
+end)
+command("testmission","Test",function(cx) route.start(cx,store.get().channels.Studio,"Review") end)
+command("testdirect","Test direct",function(cx)
+    local r=devices.find(devices.scan(cx),store.get().channels.Studio.members.Fern)
+    cx.agents:ask(r.pane,"direct test")
+    -- The mock can finish in the same frame. Supply the completion event
+    -- for runtimes that coalesce those two status updates.
+    cx.agents:wait(r.pane,{timeout=5000}):next(function(answer,err,fresh)
+        if not err and answer then route.finished({pane=r.pane,result="done"},fresh) end
+    end)
+end)
+command("testdm","Test DM",function(cx) route.direct(cx,store.get().channels.Studio,"Lime","Hello") end)
+command("report","Inspect",verify)
+command("remoteagent","Remote fixture",function(cx)
+    cx.sessions:rename(cx.sessions:current().id,"Studio")
+    local pane=cx:new_block("openbot-team.echo",{},"tab")
+    cx.layout:name_tab(cx.session:tab_of(pane),"Cloud")
+end)
+command("bindremote","Bind fixture",function(cx)
+    local db=store.get()
+    local c=db.channels.Studio
+    for _,r in ipairs(devices.scan(cx).rows) do
+        if r.label=="Cloud" and r.h.kind=="remote" then
+            c.members.Cloud=devices.binding(r,r.label,"Reviewer")
+            store.save(db)
+            refresh(cx)
+            return
+        end
+    end
+    error("no Cloud")
+end)
+command("cross","Cross",function(cx) route.direct(cx,store.get().channels.Studio,"Cloud","Hello from desktop") end)
+command("home","Local",function(cx) devices.localHost(cx) end)
+command("delegate","Cross-host plan",function(cx)
+    route.start(cx,store.get().channels.Studio,"Delegate to Cloud")
+end)
+command("guards","Check identity",function(cx)
+    local scan=devices.scan(cx)
+    local m=store.get().channels.Studio.members.Cloud
+    local remote=devices.find(scan,m)
+    assert(remote and remote.host=="remote:lab")
+    local wrong=table.clone(m)
+    wrong.cwd=wrong.cwd.."/other"
+    assert(not devices.find(scan,wrong))
+    wrong=table.clone(m)
+    wrong.host="local"
+    assert(not devices.find(scan,wrong))
+    table.insert(scan.rows,remote)
+    assert(not devices.find(scan,m))
+    tern.fs.write(tern.plugin.dir.."/guards.txt","ok")
+end)

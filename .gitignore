@@ -1,0 +1,18 @@
+# Distribution allowlist. Plugin data and local profiles stay outside the tree.
+*
+!/.gitignore
+!/README.md
+!/plugin.toml
+!/window.luau
+!/store.luau
+!/devices.luau
+!/glyphs.luau
+!/menus.luau
+!/route.luau
+!/vendor/
+!/vendor/hosts.luau
+!/vendor/Switchboard-LICENSE
+!/tests/
+!/tests/fixture.luau
+!/tests/echo.luau
+!/tests/run.py

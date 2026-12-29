@@ -1,0 +1,198 @@
+-- Native Tern tab rows keep their titles, click targets and working/waiting indicators.
+-- CSS is just decoration. No name, color or selector is used for dispatch.
+local store=require("./store")
+local devices=require("./devices")
+local M={}
+M.symbols={"✳","◈","✦","⬡","✧","◉","✺","✣","◒","⌂","◇","❖","△","◎","⟡","∿"}
+M.colors={
+    {"파랑","#377dd5","#72aaff"},{"민트","#008976","#48d4b1"},
+    {"주황","#ba640d","#ffac62"},{"보라","#8c59cd","#bb96ff"},
+    {"분홍","#c04279","#ff81b2"},{"하늘","#007fa8","#59c6ed"},
+    {"연두","#5e8b19","#a9d56b"},{"산호","#c54d47","#ff8279"},
+    {"청보라","#6266ce","#939aff"},{"금색","#a57c0a","#ebca55"},
+    {"청록","#258689","#72dedc"},{"자주","#ac4ab0","#e48fea"},
+}
+function M.symbol(name,db)
+    local c=db.channels[name]
+    return c and c.symbol or store.defaults[name] or M.symbols[tonumber(tern.sha256(name):sub(1,5),16)%#M.symbols+1]
+end
+
+-- A named row's title is exactly the display name, optionally followed by a newline and details.
+-- Quote every unsafe character including line breaks. No selector is derived from unquoted input.
+local function quote(name)
+    return (name:gsub('[%c"\\]',function(s) return string.format("\\%x ",string.byte(s)) end))
+end
+local function selector(name)
+    local value=quote(name)
+    return '.nav-row:is([aria-label="'..value..'"],[aria-label^="'..value..' · "],[title^="'..value..'  "],[title="'..value..'"],[title^="'..value..'\\a "])'
+end
+local function member(db,r)
+    local c=db.channels[r.s.name]
+    local function find(channel)
+        if not channel or channel.archived then return end
+        for _,m in pairs(channel.members) do
+            if devices.equal(m,{host=r.host,session=r.s.name,tab=r.t.name,cwd=r.a.cwd}) then return channel,m end
+        end
+    end
+    local home,m=find(c)
+    if home then return home,m end
+    for _,name in ipairs(store.names(db.channels)) do
+        home,m=find(db.channels[name])
+        if home then return home,m end
+    end
+    return nil,nil
+end
+-- Style the existing rows only. Tern continues to own focus, shortcuts, menus and host routing.
+local function integrate(cx,scan,groups,names,css)
+    if #scan.hosts<2 or tern.kv.get("nativeHosts")==true then return end
+    local hosts,byName,ordered,position={},{},{},0
+    for _,h in ipairs(scan.hosts) do hosts[h.id]=h end
+    local function rule(sel,style)
+        table.insert(css,sel.." {"..style.."}")
+    end
+    local nav="#sidebar nav.tn-vt > "
+    for _,s in ipairs(cx.sessions:list()) do
+        local h=hosts[s.host]
+        if not h then continue end
+        local rows={}
+        local count=0
+        for _,t in ipairs(scan.tabs) do
+            if t.session==s.id then
+                count+=1
+                if t.name and t.name~="" and names[t.name]==1 then table.insert(rows,selector(t.name)) end
+            end
+        end
+        if count==0 then continue end
+        position+=1
+        if #rows==0 and groups[s.id] then rows=groups[s.id].sel end
+        local sel=".nav-group:nth-child("..position.." of .nav-group)"
+        if #rows>0 then sel=".nav-group:has("..table.concat(rows,",")..")" end
+        local channel=byName[s.name]
+        if not channel then
+            channel={total=0,parts={},first=sel,order=#ordered+1,host=s.host}
+            byName[s.name]=channel
+            table.insert(ordered,channel)
+        end
+        channel.total+=count
+        table.insert(channel.parts,{sel=sel,host=s.host})
+        local label=store.hostLabels[devices.hostKey(h)] or (h.kind=="local" and "Mac" or h.name)
+        local status=({verify="키 확인",connecting="연결 중",reconnecting="재연결 중",stalled="응답 없음",failed="끊김"})[h.state]
+        if h.state~="connected" then label..=" · "..(status or "오프라인") end
+        local ink=h.state=="connected" and "var(--t3)" or "light-dark(#9b5318,#eaa367)"
+        rule(nav..sel,"order:"..channel.order..";")
+        rule(nav..sel.." .nav-row > .vtx > .lbl::after",
+            'content:"'..quote(label)..'"; margin-left:7px; font-size:10.5px; font-weight:400; color:'..ink..'; -stencil-vibrancy:none;')
+    end
+    if #ordered==0 then return end
+    rule(nav..".tn-vt-host:has(+ .nav-group)","display:none !important;")
+    for _,c in ipairs(ordered) do
+        if #c.parts<2 then continue end
+        local root=nav..c.first
+        local merged=false
+        for i=2,#c.parts do
+            local part=c.parts[i]
+            if part.host==c.host then continue end
+            local joined=root.." ~ "..part.sel
+            rule(joined,"margin-top:-5px;")
+            rule(joined.." > .nav-head","display:none !important;")
+            rule(joined.." > .nav-items","grid-template-rows:1fr !important;")
+            rule(root..".collapsed ~ "..part.sel,"display:none !important;")
+            merged=true
+        end
+        if merged then
+            rule(root.." > .nav-head > .n","font-size:0;")
+            rule(root.." > .nav-head > .n::after",'content:"'..c.total..'"; font-size:var(--fs-meta);')
+        end
+    end
+end
+
+local previous
+function M.refresh(cx,db)
+    local scan=devices.scan(cx)
+    local names,used,items,groups={},{},{},{}
+    for _,t in ipairs(scan.tabs) do if t.name then names[t.name]=(names[t.name] or 0)+1 end end
+    -- A single agent may get its visible label from the session rather than tab.name.
+    -- This affects CSS only. Binding a recipient still requires explicit tab identity.
+    local display={}
+    for _,r in ipairs(scan.rows) do
+        if not r.t.name and r.t.panes==1 and r.host=="local" then
+            for _,p in ipairs(store.agents) do
+                if r.s.name==p.session and r.a.cwd==p.workspace then
+                    display[r.pane]=p.name
+                    names[p.name]=(names[p.name] or 0)+1
+                    break
+                end
+            end
+        end
+    end
+    for _,r in ipairs(scan.rows) do
+        local label=r.t.name or display[r.pane]
+        if label and label~="" and r.t.panes==1 and names[label]==1 then
+            local c,m=member(db,r)
+            local channel=c and c.name or r.s.name
+            local sel=selector(label)
+            local colors=used[channel] or {}
+            used[channel]=colors
+            local n=m and m.color
+            if n then colors[n]=true end
+            table.insert(items,{name=channel,sel=sel,n=n,shape=M.symbol(channel,db)})
+            local group=groups[r.s.id] or {sel={},shape=M.symbol(r.s.name,db)}
+            groups[r.s.id]=group
+            table.insert(group.sel,sel)
+        end
+    end
+    -- Keep a linked session recognizable even when only its terminal is open.
+    for _,s in ipairs(cx.sessions:list()) do
+        local c=db.channels[s.name]
+        if c and not c.archived and not groups[s.id] then
+            for _,t in ipairs(scan.tabs) do
+                if t.session==s.id and t.name and names[t.name]==1 then
+                    groups[s.id]={sel={selector(t.name)},shape=M.symbol(s.name,db)}
+                    break
+                end
+            end
+        end
+    end
+    local css={}
+    for _,v in ipairs(items) do
+        local n=v.n or 1
+        if not v.n then
+            while used[v.name][n] and n<#M.colors do n+=1 end
+            used[v.name][n]=true
+        end
+        local color=M.colors[n] or M.colors[1]
+        table.insert(css,'.tn-vt '..v.sel..' > .tn-dk.n1 { --ob-icon:"'..quote(v.shape)..'"; --ob-color:light-dark('..color[2]..','..color[3]..'); }')
+        table.insert(css,'.tn-vt '..v.sel..' > .tn-dk.n1 > .tn-dk-c { box-shadow:none; }')
+        table.insert(css,'.tn-vt '..v.sel..' > .tn-dk.n1 > .tn-dk-c > :is(.ico,.tn-dk-g) { visibility:hidden; }')
+    end
+    for _,group in pairs(groups) do
+        table.insert(css,'.tn-vt .nav-group:has('..table.concat(group.sel,",")..') > .nav-head::before { content:"'..quote(group.shape)..'"; flex:none; width:18px; text-align:center; font-size:16px; line-height:18px; font-weight:500; color:var(--t2); }')
+    end
+    integrate(cx,scan,groups,names,css)
+    table.sort(css)
+    table.insert(css,[[
+.tn-vt .nav-row > .tn-dk.n1::before {
+    content:var(--ob-icon,none);
+    position:absolute; inset:0; display:grid; place-items:center;
+    color:var(--ob-color); font-size:17px; font-weight:500; line-height:18px;
+    pointer-events:none;
+}
+]])
+    local result=table.concat(css,"\n")
+    if result~=previous then tern.css("channelglyphs",result) previous=result end
+end
+
+-- Hide only previews belonging to a closed work header. Opening the header,
+-- a step, or the whole window's details switch restores Tern's native view.
+function M.quiet(enabled)
+    local css={}
+    if enabled then
+        local chain=".sf-main .sf-work-head:not(.open)"
+        for _=1,9 do
+            table.insert(css,chain.." + :is(.sf-work-more,.sf-work-line:not(.open):not([data-state=error]),.sf-tool.sf-work-now:not(.st-error):not(.st-waiting):not(:has(button:not(.sf-tool-head)))) {display:none !important;}")
+            chain..=" + :is(.sf-work-line,.sf-work-more,.sf-work,.sf-work-shots)"
+        end
+    end
+    tern.css("closedwork",table.concat(css,"\n"))
+end
+return M
