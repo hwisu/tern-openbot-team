@@ -41,6 +41,8 @@ tern.block.define("echo",{
             cx:status("done",{msg="Fixture finished"})
             cx:render()
         end
-        tern.timer(60,respond)
+        -- The headless host clock can leave a hidden peer's timer asleep.
+        -- Keep the mock deterministic. The receipt test covers delayed collection.
+        respond()
     end
 })
