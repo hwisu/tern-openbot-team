@@ -74,6 +74,64 @@ function M.equal(a,b)
     return a.host==b.host and a.session==b.session and a.tab==b.tab and a.cwd==b.cwd
 end
 
+-- Keep the logical team when a native session is renamed in place.
+-- Evidence expires with this window. Matching names or a reused folder
+-- alone never let a different session inherit a binding.
+local observed={}
+function M.followRenames(cx,db,jobs)
+    local hosts,sessions,previous,counts={},{},{},{}
+    for _,h in ipairs(cx.hosts:list()) do
+        if h.state=="connected" then hosts[h.id]=M.hostKey(h) end
+    end
+    for _,s in ipairs(cx.sessions:list()) do
+        local host=hosts[s.host]
+        if not host then continue end
+        sessions[s.id]=s
+        counts[host]=counts[host] or {}
+        counts[host][s.name]=(counts[host][s.name] or 0)+1
+    end
+    local dirty=false
+    for _,t in ipairs(cx.session:tabs()) do
+        local s=sessions[t.session]
+        if not s or not t.name or t.panes~=1 then continue end
+        local host=hosts[s.host]
+        local r={host=host,session=s.name,tab=t.name,cwd=t.cwd,tabId=t.id,sid=s.id}
+        local last=observed[t.pane]
+        previous[t.pane]=r
+        if not last or last.host~=host or last.sid~=s.id or last.tabId~=t.id or last.cwd~=t.cwd
+            or last.tab~=t.name or last.session==s.name or counts[host][last.session] or counts[host][s.name]~=1 then continue end
+        for _,c in pairs(db.channels) do
+            if c.archived or (db.channels[s.name] and s.name~=c.name) then continue end
+            for _,m in pairs(c.members) do
+                if M.equal(m,last) then
+                    if jobs[c.name] then previous[t.pane]=last
+                    else m.session=s.name dirty=true end
+                end
+            end
+        end
+    end
+    if dirty then store.save(db) end
+    observed=previous
+    return dirty
+end
+
+-- Resolve a renamed session for display and settings. Ambiguous links
+-- keep the native session name and never merge two different teams.
+function M.channel(db,host,session)
+    if db.channels[session] then return session end
+    local key
+    for name,c in pairs(db.channels) do
+        if c.archived then continue end
+        for _,m in pairs(c.members) do
+            if m.host==host and m.session==session then
+                if key and key~=name then return session end
+                key=name
+            end
+        end
+    end
+    return key or session
+end
+
 function M.localHost(cx)
     if cx.hosts:current().kind ~= "local" then cx.hosts:switch("local") end
 end

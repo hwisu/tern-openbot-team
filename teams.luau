@@ -65,8 +65,15 @@ local function move(cx,person,to,revision)
     local r,why=devices.find(scan,m)
     if not r then error(why,0) end
     if r.a.state~="idle" then error("이 탭의 작업이 끝나면 옮겨 주세요.",0) end
-    relocate(cx,r,to,scan)
-    m.session=to
+    local sessionName=to
+    for _,other in pairs(dst.members) do
+        if other.host==m.host and devices.channel(db,m.host,other.session)==to then
+            sessionName=other.session
+            break
+        end
+    end
+    relocate(cx,r,sessionName,scan)
+    m.session=sessionName
     m.color=nil
     src.members[who]=nil
     if src.lead==who then src.lead=nil end

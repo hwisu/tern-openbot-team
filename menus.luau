@@ -44,12 +44,16 @@ function M.channels(cx,use)
     local db=store.get()
     local rows,known={},{}
     local current=cx.sessions:current()
+    local hosts={}
+    for _,h in ipairs(cx.hosts:list()) do hosts[h.id]=devices.hostKey(h) end
+    local active=current and devices.channel(db,hosts[current.host],current.name)
     for _,session in ipairs(cx.sessions:list()) do
-        if not known[session.name] then
-            local c=db.channels[session.name]
-            table.insert(rows,{label=session.name,name=session.name,group="Tern 세션",
-                detail=c and (c.lead or "조율자 미지정") or "채널 설정 시작",current=current and current.name==session.name})
-            known[session.name]=true
+        local key=devices.channel(db,hosts[session.host],session.name)
+        if not known[key] then
+            local c=db.channels[key]
+            table.insert(rows,{label=session.name,name=key,group="Tern 세션",
+                detail=c and (c.lead or "조율자 미지정") or "채널 설정 시작",current=active==key})
+            known[key]=true
         end
     end
     for _,name in ipairs(store.names(db.channels)) do
@@ -68,7 +72,7 @@ function M.current(cx,fn)
     local session=cx.sessions:current()
     if not session then return M.channels(cx,fn) end
     local db=store.get()
-    local selected=session.name
+    local selected=devices.channel(db,devices.hostKey(cx.hosts:current()),session.name)
     local pane=cx.session:focused()
     local scan=devices.scan(cx)
     local matches={}

@@ -16,9 +16,11 @@ local function current(fn)
 end
 local function refresh(cx,change)
     glyphs.syncDetails(cx)
-    glyphs.refresh(cx,store.get())
+    local db=store.get()
+    local renamed=devices.followRenames(cx,db,route.live)
+    glyphs.refresh(cx,db)
     compose.sync(cx)
-    if change then directory.sync(cx,false) end
+    if change or renamed then directory.sync(cx,false) end
 end
 menus.onChange(refresh)
 teams.changed=refresh

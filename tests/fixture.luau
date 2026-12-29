@@ -113,3 +113,10 @@ command("splittest","Split test",function(cx)
     refresh(cx)
     tern.fs.write(tern.plugin.dir.."/split.txt","ok")
 end)
+command("rename","Rename a native session",function(cx)
+    local m=store.get().channels.Studio.members.Fern
+    local r=assert(devices.find(devices.scan(cx),m))
+    local name=r.s.name=="Studio" and "New Studio" or "Studio"
+    cx.sessions:rename(r.s.id,name)
+    refresh(cx)
+end)

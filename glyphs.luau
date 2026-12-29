@@ -44,7 +44,7 @@ local function member(db,r)
     return nil,nil
 end
 -- Style the existing rows only. Tern continues to own focus, shortcuts, menus and host routing.
-local function integrate(cx,scan,groups,names,css)
+local function integrate(cx,scan,groups,names,css,db)
     if tern.kv.get("nativeHosts")==true or (#scan.hosts<2 and not store.shared and not store.hostLabels["local"]) then return end
     local hosts,byName,ordered,position={},{},{},0
     for _,h in ipairs(scan.hosts) do hosts[h.id]=h end
@@ -68,10 +68,11 @@ local function integrate(cx,scan,groups,names,css)
         if #rows==0 and groups[s.id] then rows=groups[s.id].sel end
         local sel=".nav-group:nth-child("..position.." of .nav-group)"
         if #rows>0 then sel=".nav-group:has("..table.concat(rows,",")..")" end
-        local channel=byName[s.name]
+        local key=devices.channel(db,devices.hostKey(h),s.name)
+        local channel=byName[key]
         if not channel then
             channel={total=0,parts={},first=sel,order=#ordered+1,host=s.host}
-            byName[s.name]=channel
+            byName[key]=channel
             table.insert(ordered,channel)
         end
         channel.total+=count
@@ -114,7 +115,8 @@ function M.refresh(cx,db)
     for _,t in ipairs(scan.tabs) do if t.name then names[t.name]=(names[t.name] or 0)+1 end end
     -- Keep explicit tab names unambiguous even if an unnamed chat uses
     -- the same working directory. Never guess a recipient from its title.
-    local rows,known={},{}
+    local rows,known,hosts={},{},{}
+    for _,h in ipairs(scan.hosts) do hosts[h.id]=devices.hostKey(h) end
     for _,r in ipairs(scan.rows) do
         table.insert(rows,r)
         known[r.pane]=true
@@ -138,8 +140,9 @@ function M.refresh(cx,db)
         end
     end
     for _,s in ipairs(cx.sessions:list()) do
-        local c=db.channels[s.name]
-        local shared=store.shared and store.shared.snapshot.teams[s.name]
+        local key=devices.channel(db,hosts[s.host],s.name)
+        local c=db.channels[key]
+        local shared=store.shared and store.shared.snapshot.teams[key]
         if (not c or c.archived) and not shared then continue end
         for _,t in ipairs(scan.tabs) do
             if t.session~=s.id or not t.name or (t.panes==1 and known[t.pane]) then continue end
@@ -161,7 +164,7 @@ function M.refresh(cx,db)
         local label=r.t.name or r.display
         if label and label~="" and (r.t.panes==1 or r.visual) and names[label]==1 then
             local c,m=member(db,r)
-            local channel=c and c.name or r.s.name
+            local channel=c and c.name or devices.channel(db,r.host,r.s.name)
             local sel=selector(label)
             local colors=used[channel] or {}
             used[channel]=colors
@@ -179,7 +182,7 @@ function M.refresh(cx,db)
             end
             if n then colors[n]=true end
             table.insert(items,{name=channel,sel=sel,n=n,shape=M.symbol(channel,db),lead=lead})
-            local group=groups[r.s.id] or {sel={},shape=M.symbol(r.s.name,db)}
+            local group=groups[r.s.id] or {sel={},shape=M.symbol(devices.channel(db,r.host,r.s.name),db)}
             groups[r.s.id]=group
             table.insert(group.sel,sel)
         end
@@ -216,7 +219,7 @@ function M.refresh(cx,db)
     for _,group in pairs(groups) do
         table.insert(css,'.tn-vt .nav-group:has('..table.concat(group.sel,",")..') > .nav-head::before { content:"'..quote(group.shape)..'"; flex:none; width:18px; text-align:center; font-size:16px; line-height:18px; font-weight:500; color:var(--t2); }')
     end
-    integrate(cx,scan,groups,names,css)
+    integrate(cx,scan,groups,names,css,db)
     table.sort(css)
     table.insert(css,[[
 .tn-vt .nav-row > .tn-dk.n1::before {

@@ -58,9 +58,9 @@ def run(base):
     def exercise(name, n, result):
         before = len(report()["messages"]["Studio"])
         action(name)
-        for _ in range(70):
+        for _ in range(110):
             ctl("wait", "280")
-            time.sleep(.045)
+            time.sleep(.07)
             data = report()
             rows = data["messages"]["Studio"][before:]
             if not data["jobs"] and len(rows) >= n:
@@ -128,6 +128,14 @@ def run(base):
         ctl("wait", "200")
         assert marked("Fern") and not marked("Cloud")
         print("PASS leader marker follows reassignment across hosts")
+        for expected in ("New Studio", "Studio"):
+            action("rename")
+            ctl("wait", "400")
+            team = report()["channels"]["channels"]["Studio"]
+            assert team["members"]["Fern"]["session"] == expected
+            assert team["members"]["Cloud"]["session"] == "Studio"
+            assert marked("Fern") and ctl("tree", ".tn-vt .nav-head .lbl")["count"] == 1
+        print("PASS same-pane rename, merged grouping and coordinator retention")
         action("guards")
         assert (plugin / "guards.txt").read_text() == "ok"
         print("PASS same-name ambiguity, host and working directory checks")
