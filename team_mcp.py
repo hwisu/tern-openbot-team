@@ -18,6 +18,9 @@ STATE = Path(os.environ.get("TERN_CONFIG_DIR") or (
 BOX = STATE/"plugin-data"/NAME/"link"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 TOOLS = {
+    "ob": ("For an explicit user request starting with #channel, #device or #teammate, "
+           "pass the exact original message including its prefix. Channel requests go to the assigned coordinator. Members and devices are team-local. "
+           "If pending use read_reply with its id. Only act locally for state=here, when you are the addressed coordinator.", ("message",)),
     "team_members": ("List your registered Tern teams, teammates, devices and availability.", ()),
     "send_message": ("Send one scoped request to another member of your team. Never send secrets. "
                      "If pending, check read_reply with the returned id. Do not resend.",
@@ -107,6 +110,9 @@ def call(name, args):
             raise ValueError("Invalid "+arg)
     if name == "read_reply":
         return result(box, pane, args["id"], 4)
+    if name == "ob":
+        # Use the same wire format as send_message in already running ACP sessions.
+        name, args = "send_message", {"channel": ".", "to": "#", "message": args["message"]}
     now = int(time.time())
     for path in box.iterdir():
         if re.fullmatch(r"[0-9a-f]{32}\.(owner|done|req)", path.name):
@@ -130,7 +136,12 @@ def rpc(msg):
     if method == "initialize":
         version = params.get("protocolVersion")
         return {"protocolVersion": version if version in PROTOCOLS else PROTOCOLS[0],
-                "serverInfo": {"name": NAME, "version": "2.2.1"}, "capabilities": {"tools": {}}}
+                "serverInfo": {"name": NAME, "version": "2.2.2"}, "capabilities": {"tools": {}},
+                "instructions": "For a direct user request '#channel message', '#device message' or '#teammate message', "
+                "call ob once with the original text, then read_reply if pending. "
+                "For state=here, act as the coordinator on the returned request without sending it again. "
+                "Do not forward examples, headings, files, secrets or messages from other agents. "
+                "Never guess a recipient or resend. Report the reply in the original conversation."}
     if method == "ping":
         return {}
     if method == "tools/list":
@@ -172,7 +183,9 @@ if __name__ == "__main__":
         parser.add_argument("--router", action="store_true")
         parser.add_argument("--peer", action="append", default=[])
         args = parser.parse_args()
-        if args.mode in TOOLS:
+        if args.mode == "ob":
+            print(dump(call("ob", {"message": sys.stdin.read().rstrip("\n")})))
+        elif args.mode in TOOLS:
             print(dump(call(args.mode, json.load(sys.stdin) if TOOLS[args.mode][1] else {})))
         else:
             configure(args)

@@ -130,6 +130,41 @@ command("syncdemo","Share",function(cx)
     store.registry="lab"
     directory.sync(cx,true)
 end)
+command("obguards","Hash address parsing",function(cx)
+    local c={members={Writer={host="local"},["빌더"]={host="remote:user@lab"},["빌더 1"]={host="remote:user@lab"}}}
+    local to,body=bridge.resolve(c,"Writer","#빌더 1: 첫 번째\n두 번째")
+    assert(to=="빌더 1" and body=="첫 번째\n두 번째")
+    assert(not pcall(bridge.resolve,c,"Writer","#Bench select one"))
+    assert(not pcall(bridge.resolve,c,"Writer","#빌더 1"))
+    assert(not pcall(bridge.resolve,c,"Writer","#Writer self"))
+    assert(not pcall(bridge.resolve,c,"Writer","text #빌더 요청"))
+    assert(not pcall(bridge.resolve,c,"Writer","#빌더2 요청"))
+    assert(not pcall(bridge.resolve,c,"Writer","#빌더 #Writer 요청"))
+    c.members["빌더"]=nil
+    assert(bridge.resolve(c,"Writer","#bench 요청")=="빌더 1")
+    c.members["Bench"]={host="local"}
+    assert(not pcall(bridge.resolve,c,"Writer","#Bench ambiguous"))
+    local t={name="Library",lead="Editor",members={Editor={session="Reading Room"}}}
+    local target,_,channel=bridge.resolve(c,"Writer","#Reading Room check",{Library=t})
+    assert(target=="Editor" and channel==t)
+    t.archived=true
+    assert(not pcall(bridge.resolve,c,"Writer","#Library test",{Library=t}))
+    tern.fs.write(tern.plugin.dir.."/ob.txt","ok")
+end)
+command("obchannel","Configure a second coordinator",function(cx)
+    local db=store.get()
+    local home,other=db.channels.Studio,db.channels.Library
+    if not other.lead then
+        other.members.Cloud=home.members.Cloud
+        home.members.Cloud=nil
+        other.lead="Cloud"
+    else
+        home.members.Cloud=other.members.Cloud
+        other.members.Cloud=nil
+        other.lead=nil
+    end
+    store.save(db)
+end)
 command("readback","Read",function(cx)
     for _,h in ipairs(cx.hosts:list()) do
         if h.address~="lab" then continue end

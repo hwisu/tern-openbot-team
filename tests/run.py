@@ -249,17 +249,19 @@ def run(base):
                                         env=dict(os.environ, TERN_PANE=pane, OPENBOT_TEAM_BOX=links["box"]))
             process.stdin.write(wire)
             process.stdin.close()
-            for _ in range(130):
+            for _ in range(270):
                 if process.poll() is not None: break
-                ctl("wait","200")
-                time.sleep(.045)
+                ctl("wait","80")
+                time.sleep(.016)
             assert process.wait(timeout=5)==0
             hello, tools, reply = [json.loads(line)["result"] for line in process.stdout]
-            assert hello["protocolVersion"]=="2025-06-18" and len(tools["tools"])==3
+            assert hello["protocolVersion"]=="2025-06-18" and {i["name"] for i in tools["tools"]}=={
+                "team_members","ob","send_message","read_reply"}
             data=json.loads(reply["content"][0]["text"])
             if data["state"]=="pending":
                 print([s[:180] for s in (base/"log").read_text().splitlines() if any(i in s.lower() for i in ("warn", "error", "fail", "except", "panic"))][-8:])
-                print("queue", [p.suffix for p in Path(links["box"]).iterdir()])
+                status=report()
+                print("pending",status["jobs"],[(r["label"],r["state"]) for r in status["rows"]],[(k,[x["kind"] for x in v[-3:]])for k,v in status["messages"].items()])
             return data
 
         team=mcp(links["Fern"],"team_members")
@@ -283,6 +285,32 @@ def run(base):
         print("PASS delayed receipt reattachment without redispatch")
         assert mcp(links["Lime"],"send_message",channel="Studio",to="Fern",message="Check")["reply"]=="Verified"
         print("PASS subscriber aliases, stdio MCP, member to remote and lead, receipt ownership and scope")
+        action("obguards")
+        assert (plugin/"ob.txt").read_text()=="ok"
+        before=len(report()["messages"]["Studio"])
+        for bad in ["#Desk request", "#Other request", "# Heading", "## section", "text #Bench check", "#Cloud","/ob #Cloud hello"]:
+            assert mcp(links["Lime"],"ob",message=bad)["state"]=="error",bad
+        assert len(report()["messages"]["Studio"])==before
+        for line,target in [("#Bench hello","Cloud"),("#Cloud hello","Cloud"),("#Fern hello","Fern")]:
+            result=mcp(links["Lime"],"ob",message=line)
+            assert result.get("reply")=="Verified" and result["from"]==target,result
+        old=mcp(links["Lime"],"send_message",channel=".",to="#",message="#bench hello")
+        assert old.get("from")=="Cloud" and old["reply"]=="Verified",old
+        sent=report()["messages"]["Studio"][before:]
+        assert len(sent)==8 and all(r["text"]=="hello" and r["who"]=="Lime" for r in sent[::2])
+        print("PASS #device, #member, old ACP tool, scoped targets and exactly one delivery")
+        same=mcp(links["Fern"],"ob",message="#Studio local work")
+        assert same.get("state")=="here" and same["request"]=="local work",same
+        delegated=mcp(links["Lime"],"ob",message="#studio Delegate to Cloud")
+        assert delegated.get("from")=="Fern" and delegated.get("reply")=="Merged report",delegated
+        assert report()["messages"]["Studio"][-2]["who"]=="Cloud"
+        action("obchannel")
+        assert mcp(links["Lime"],"ob",message="#Cloud channel check")["state"]=="error"
+        cross=mcp(links["Lime"],"ob",message="#Library channel check")
+        assert cross.get("from")=="Cloud" and cross.get("reply")=="Lead received",cross
+        assert report()["messages"]["Library"][-2]["who"]=="Studio / Lime"
+        action("obchannel")
+        print("PASS #channel to its leader, cross-team request, delegation and local-leader handling")
         action("home")
         ctl("click", '.nav-row[aria-label^="Default"]')
         ctl("wait", "250")
