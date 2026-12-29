@@ -13,12 +13,23 @@ M.workspace = M.root and read(M.root .. "/workspace.json") or {channels={}}
 M.agents = seed.agents or {}
 M.links = seed.sessions or {}
 M.hostLabels=seed.hostLabels or {}
+M.registry=seed.registry
+M.peers=seed.peers or {}
+for address,label in pairs(M.peers) do M.hostLabels["remote:"..address]=label end
+M.shared=tern.kv.get("teamView")
 M.defaults = seed.symbols or {}
 M.localRoles = {}
 for _, p in ipairs(M.agents) do
     local f = M.root .. "/Agents/" .. p.name .. "/profile.json"
     p.title = fs.exists(f) and read(f).title or p.name
     M.localRoles[p.name] = p
+end
+
+function M.device(host,fallback)
+    local labels=M.shared and M.shared.labels or M.hostLabels
+    local key=host:gsub("^remote:[^@]+@","remote:")
+    return M.hostLabels[host] or M.hostLabels[key] or labels[host] or labels[key]
+        or (host=="local" and "이 기기" or fallback or key:sub(8))
 end
 
 function M.names(t)
@@ -38,7 +49,8 @@ end
 
 function M.localMember(name)
     local p = assert(M.localRoles[name], "등록되지 않은 역할입니다")
-    return { profile=name, host="local", session=p.session, tab=name, cwd=p.workspace, role=p.title }
+    local moved=tern.kv.get("profileSessions") or {}
+    return { profile=name, host="local", session=moved[name] or p.session, tab=name, cwd=p.workspace, role=p.title }
 end
 
 function M.doc(c)
@@ -108,18 +120,28 @@ function M.get()
             if M.localRoles[member] then c.members[member] = M.localMember(member) end
         end
         if src.lead and c.members[src.lead] then c.lead = src.lead end
-        local extra=seed.sessions and seed.sessions[c.name]
-        if extra then
-            if extra.symbol and utf8.len(extra.symbol)==1 then c.symbol=extra.symbol end
-            for _,m in ipairs(extra.links or {}) do
-                if not c.members[m.name] and m.host:sub(1,7)=="remote:" and m.session==c.name then
-                    c.members[M.label(m.name)]=m
-                end
-            end
-        end
-        M.assignColors(c)
         db.channels[c.name] = c
     end
+    for name,extra in pairs(M.links) do
+        local c=db.channels[name]
+        if not c then
+            c=M.new(name)
+            for _,p in ipairs(M.agents) do
+                if p.session==name then
+                    c.members[p.name]=M.localMember(p.name)
+                    c.lead=c.lead or p.name
+                end
+            end
+            db.channels[name]=c
+        end
+        if extra.symbol and utf8.len(extra.symbol)==1 then c.symbol=extra.symbol end
+        for _,m in ipairs(extra.links or {}) do
+            if not c.members[m.name] and m.host:sub(1,7)=="remote:" and m.session==name then
+                c.members[M.label(m.name)]=m
+            end
+        end
+    end
+    for _,c in pairs(db.channels) do M.assignColors(c) end
     tern.kv.set("channels_v2",db)
     return db
 end
@@ -132,7 +154,7 @@ function M.roster(c)
     local rows = {}
     for _, name in ipairs(M.names(c.members)) do
         local m = c.members[name]
-        local who = m.host == "local" and "이 Mac" or (m.device or "원격 기기")
+        local who = M.device(m.host,m.device)
         table.insert(rows, name .. " · " .. who .. " · " .. (m.role or m.tab) .. (name == c.lead and " (오케스트레이터)" or ""))
     end
     return table.concat(rows, "\n")
@@ -167,6 +189,11 @@ function M.save(db)
     for _,c in pairs(db.channels) do M.assignColors(c) end
     db.revision += 1
     tern.kv.set("channels_v2",db)
+    local moved={}
+    for _,c in pairs(db.channels) do
+        for _,m in pairs(c.members) do if m.profile then moved[m.profile]=m.session end end
+    end
+    tern.kv.set("profileSessions",moved)
     M.publish(db)
 end
 return M

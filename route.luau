@@ -9,6 +9,15 @@ end
 local function trim(s)
     return type(s)=="string" and s:match("^%s*(.-)%s*$") or ""
 end
+-- ACP appends a standalone separator and a token/clock footer on desktop.
+-- Ignore that UI-only tail, so a request marker still ends the actual answer.
+local function answerBody(text)
+    local s=trim(text)
+    local body,footer=s:match("^(.*)\n·\n([^\n]+)$")
+    if body and (footer:find("tok/s",1,true) or footer:find("tok this turn",1,true)
+        or footer:find("토큰",1,true) or footer:match("^%d+%.?%d*s · .+%d%d:%d%d")) then return trim(body) end
+    return s
+end
 local function alive(j)
     return M.live[j.name] == j
 end
@@ -83,7 +92,7 @@ local function send(cx,j,m,prompt,done,task)
                 if not actual or actual.pane~=pane then done(nextCx,nil,"기기 또는 탭이 바뀌었습니다") return end
                 if why or trim(reply)=="" then done(nextCx,nil,why or "응답 없음") return end
                 seen[pane]=tern.sha256(reply)
-                done(nextCx,reply)
+                done(nextCx,answerBody(reply))
             end)
         end)
         if not observed then
@@ -96,7 +105,7 @@ local function send(cx,j,m,prompt,done,task)
 end
 
 local function parse(text)
-    local raw = trim(text):match("([^\n]+)$") or ""
+    local raw = answerBody(text):match("([^\n]+)$") or ""
     local body=raw:match("^OPENBOT_TEAM%s+(.+)$")
     if not body then return nil end
     if #body>24000 then return false end

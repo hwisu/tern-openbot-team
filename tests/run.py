@@ -12,13 +12,14 @@ ROOT = Path(__file__).resolve().parents[1]
 def run(base):
     plugin = base / "fixture"
     plugin.mkdir()
-    for file in ROOT.glob("*.luau"):
+    for file in [*ROOT.glob("*.luau"), *ROOT.glob("*.css")]:
         shutil.copy(file, plugin)
     shutil.copytree(ROOT / "vendor", plugin / "vendor")
-    shutil.copy(ROOT / "tests/echo.luau", plugin)
+    (plugin / "echo.luau").write_text((ROOT / "host.luau").read_text() +
+                                       (ROOT / "tests/echo.luau").read_text())
     manifest = (ROOT / "plugin.toml").read_text()
     (plugin / "plugin.toml").write_text(
-        manifest + '\nhost = "echo.luau"\n[[blocks]]\nid = "echo"\ntitle = "Mock"\n')
+        manifest.replace('host = "host.luau"', 'host = "echo.luau"') + '\n[[blocks]]\nid = "echo"\ntitle = "Mock"\n')
     with (plugin / "window.luau").open("a") as file:
         file.write("\n" + (ROOT / "tests/fixture.luau").read_text())
     socket = base / "test.sock"
@@ -91,10 +92,10 @@ def run(base):
         assert ctl("tree", ".tn-vt .tn-vt-host")["count"] == 0
         ctl("click", ".nav-head")
         ctl("wait", "600")
-        assert ctl("tree", '.nav-row[aria-label="Cloud"]')["count"] == 0
+        assert ctl("tree", '.nav-row[aria-label^="Cloud"]')["count"] == 0
         ctl("click", ".nav-head")
         ctl("wait", "600")
-        assert ctl("tree", '.nav-row[aria-label="Cloud"]')["count"] == 1
+        assert ctl("tree", '.nav-row[aria-label^="Cloud"]')["count"] == 1
         action("view")
         ctl("wait", "150")
         assert ctl("tree", ".tn-vt .nav-head .lbl")["count"] == 2
@@ -110,6 +111,83 @@ def run(base):
         exercise("cross", 2, "연결 대기")
         ctl("remote", "state", "lab", "connected")
         exercise("cross", 2, "Verified")
+        ctl("click", '.nav-row[aria-label^="Cloud"]')
+        ctl("wait", "250")
+        def field():
+            return ctl("tree", ".local-draft")["nodes"][0]
+
+        def transcript():
+            return ctl("tree", ".sf-main")["nodes"][0].get("text", "")
+
+        assert field()["focused"]
+        for ch in "한글 작성":
+            ctl("type", json.dumps(ch, ensure_ascii=False))
+        assert field()["value"] == "한글 작성" and "한글 작성" not in transcript()
+        ctl("click", '.nav-row[aria-label^="Sky"]')
+        ctl("wait", "150")
+        assert not ctl("tree", ".local-draft")["count"]
+        ctl("click", '.nav-row[aria-label^="Cloud"]')
+        ctl("wait", "200")
+        assert field()["value"] == "한글 작성"
+        ctl("remote", "state", "lab", "stalled")
+        ctl("key", "Enter")
+        ctl("wait", "150")
+        assert field()["value"] == "한글 작성"
+        ctl("remote", "state", "lab", "connected")
+        ctl("wait", "250")
+        assert "한글 작성" not in transcript()
+        ctl("key", "Enter")
+        ctl("wait", "420")
+        assert transcript().count("한글 작성") == 1 and field()["value"] == ""
+        ctl("click", ".original")
+        ctl("wait", "150")
+        assert not ctl("tree", ".local-draft")["count"]
+        print("PASS local drafting, switch, outage, explicit single submission and native fallback")
+        action("home")
+        ctl("wait", "220")
+        def drag(who, team):
+            def point(selector, key):
+                node = next(n for n in ctl("tree", selector)["nodes"] if key in n["text"])
+                x, y, w, h = node["rect"]
+                return str(int(x+40)), str(int(y+h/2))
+            x, y = point(".person", who)
+            dest = point(".team-title", team)
+            ctl("down", x, y)
+            ctl("move", x, str(int(y)-9))
+            ctl("move", *dest)
+            ctl("wait", "150")
+            ctl("up", *dest)
+            ctl("wait", "300")
+            data = report()
+            assert who in data["channels"]["channels"][team]["members"], (who, team, data["channels"])
+            return next(r["pane"] for r in data["rows"] if r["label"] == who)
+
+        action("arrange")
+        ctl("wait", "240")
+        assert len(ctl("tree", ".person.locked")["nodes"]) == 1
+        for who in ("Cloud", "Lime"):
+            pane = next(r["pane"] for r in report()["rows"] if r["label"] == who)
+            assert drag(who, "Library") == pane
+            assert drag(who, "Studio") == pane
+        ctl("click", ".done")
+        ctl("wait", "340")
+        assert not ctl("tree", ".arrangement")["count"]
+        print("PASS sidebar drag and return on both hosts, original agent pane retained")
+        exercise("cross", 2, "Verified")
+        action("syncdemo")
+        ctl("wait", "620")
+        action("readback")
+        ctl("wait", "620")
+        snapshot = json.loads((plugin / "shared.json").read_text())
+        assert isinstance(snapshot, dict) and "snapshot" in snapshot, snapshot
+        remote = snapshot["snapshot"]
+        assert len(remote["peers"]) == 3 and remote["source"] == "Desk"
+        assert remote["teams"]["Studio"]["lead"] == "Fern"
+        assert len(remote["teams"]["Studio"]["members"]) == 4
+        assert all(set(m) == {"name", "device", "tab", "color"}
+                   for m in remote["teams"]["Studio"]["members"])
+        assert "Verified" not in str(remote) and "record of" not in str(remote)
+        print("PASS private display directory round-trip, three explicit aliases, no messages or paths")
     finally:
         if server.poll() is None:
             try:

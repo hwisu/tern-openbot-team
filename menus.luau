@@ -95,7 +95,7 @@ function M.team(cx,name,op)
     for _,k in ipairs(store.names(c.members)) do
         local m=c.members[k]
         local r,state=devices.find(scan,m)
-        table.insert(rows,{label=k,detail=(m.device or "이 Mac").." · "..state,
+        table.insert(rows,{label=k,detail=(store.device(m.host,m.device)).." · "..state,
             current=r and r.pane==cx.session:focused(),group=k==c.lead and "오케스트레이터" or "팀원",name=k})
     end
     table.insert(rows,{label="다른 기기 또는 팀원 연결",icon="plus",group="관리"})
@@ -224,7 +224,7 @@ function M.member(cx,name,who)
     local c=db.channels[name]
     local m=c.members[who]
     local rows={
-        {label="대화 열기",id="open",detail=m.device or "이 Mac"},
+        {label="대화 열기",id="open",detail=store.device(m.host,m.device)},
         {label="메시지 보내기",id="message",detail=who==c.lead and "요청" or "개별"},
         {label="글리프 색상",detail=glyphs.colors[m.color or 1][1],id="glyph"},
         {label="역할 설명 수정",detail=m.role,id="role"},
@@ -266,8 +266,9 @@ function M.settings(cx,name)
     local c=db.channels[name]
     local options={
         {label="오케스트레이터",id="lead",detail=c.lead or "미지정"},
-        {label="팀원 추가",id="add",detail="이 Mac · 연결된 기기"},
+        {label="팀원 추가",id="add",detail="내 기기 · 연결된 기기"},
         {label="팀원 관리",id="team",detail="대화 열기 · 역할 · 색상 · 제외"},
+        {label="팀 편집 · 드래그로 이동",id="arrange",detail="⌥⌘U"},
         {label="채널 글리프",id="shape",detail=glyphs.symbol(name,db)},
         {label="채널 서버 전환 · 연결 링크",id="servers"},
         {label="최근 메시지",id="messages"},
@@ -282,7 +283,7 @@ function M.settings(cx,name)
             local rows={}
             for _,key in ipairs(store.names(c.members)) do
                 local m=c.members[key]
-                table.insert(rows,{label=key,current=c.lead==key,detail=(m.device or "이 Mac").." · "..m.role})
+                table.insert(rows,{label=key,current=c.lead==key,detail=(store.device(m.host,m.device)).." · "..m.role})
             end
             if #rows==0 then M.add(fresh,name) return end
             ask(fresh,{items=rows,placeholder="오케스트레이터 선택"},function(nextCx,row)
@@ -290,6 +291,7 @@ function M.settings(cx,name)
             end)
         elseif v.id=="add" then M.add(fresh,name)
         elseif v.id=="team" then M.team(fresh,name)
+        elseif v.id=="arrange" then require("./teams").toggle(fresh)
         elseif v.id=="shape" then M.symbol(fresh,name)
         elseif v.id=="servers" then M.link(fresh,name)
         elseif v.id=="messages" then M.messages(fresh,name)
@@ -318,7 +320,7 @@ function M.link(cx,name)
         local m=c.members[key]
         if m.host:sub(1,7)=="remote:" and not seen[m.host] then
             seen[m.host]=true
-            table.insert(rows,{label=m.device or key,address=m.host:sub(8),detail=m.session})
+            table.insert(rows,{label=store.device(m.host,key),address=m.host:sub(8),detail=m.session})
         end
     end
     if #rows==0 then M.devices(cx) return end

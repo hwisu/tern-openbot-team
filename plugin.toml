@@ -1,7 +1,16 @@
 schema = 1
 id = "openbot-team"
-version = "2.0.0"
+version = "2.1.0"
 name = "OpenBot Team"
 description = "Channel orchestration and cross-host messages in Tern's native sessions"
 icon = "sparkle"
 window = "window.luau"
+host = "host.luau"
+
+[ui.arrange]
+entry = "arrange.luau"
+styles = ["arrange.css"]
+
+[ui.draft]
+entry = "draft.luau"
+styles = ["draft.css"]

@@ -1,4 +1,5 @@
 -- No provider: a real Tern chat block with deterministic replies.
+tern.fs.write(tern.plugin.data.."/share-roster","fixture")
 local ui=tern.ui
 tern.block.define("echo",{
     mode="inline",chat=true,features={"edit","undo","send"},
@@ -35,10 +36,11 @@ tern.block.define("echo",{
             else
                 t.a="OPENBOT_TEAM "..tern.json.encode({channel="Studio",id=id,tasks={{to="Lime",task="Review copy"},{to="Sky",task="Check layout"}}})
             end
+            t.a..="\n·\n2.6s · 15K tok this turn · 60.2 tok/s · 07:29 PM"
             s.busy=false
             cx:status("done",{msg="Fixture finished"})
             cx:render()
         end
-        respond()
+        tern.timer(60,respond)
     end
 })

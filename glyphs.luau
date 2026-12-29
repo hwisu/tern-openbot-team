@@ -14,7 +14,8 @@ M.colors={
 }
 function M.symbol(name,db)
     local c=db.channels[name]
-    return c and c.symbol or store.defaults[name] or M.symbols[tonumber(tern.sha256(name):sub(1,5),16)%#M.symbols+1]
+    local shared=store.shared and store.shared.snapshot.teams[name]
+    return c and c.symbol or shared and shared.symbol or store.defaults[name] or M.symbols[tonumber(tern.sha256(name):sub(1,5),16)%#M.symbols+1]
 end
 
 -- A named row's title is exactly the display name, optionally followed by a newline and details.
@@ -44,7 +45,7 @@ local function member(db,r)
 end
 -- Style the existing rows only. Tern continues to own focus, shortcuts, menus and host routing.
 local function integrate(cx,scan,groups,names,css)
-    if #scan.hosts<2 or tern.kv.get("nativeHosts")==true then return end
+    if tern.kv.get("nativeHosts")==true or (#scan.hosts<2 and not store.shared and not store.hostLabels["local"]) then return end
     local hosts,byName,ordered,position={},{},{},0
     for _,h in ipairs(scan.hosts) do hosts[h.id]=h end
     local function rule(sel,style)
@@ -75,7 +76,7 @@ local function integrate(cx,scan,groups,names,css)
         end
         channel.total+=count
         table.insert(channel.parts,{sel=sel,host=s.host})
-        local label=store.hostLabels[devices.hostKey(h)] or (h.kind=="local" and "Mac" or h.name)
+        local label=store.device(devices.hostKey(h) or "unknown",h.name)
         local status=({verify="키 확인",connecting="연결 중",reconnecting="재연결 중",stalled="응답 없음",failed="끊김"})[h.state]
         if h.state~="connected" then label..=" · "..(status or "오프라인") end
         local ink=h.state=="connected" and "var(--t3)" or "light-dark(#9b5318,#eaa367)"
@@ -134,6 +135,12 @@ function M.refresh(cx,db)
             local colors=used[channel] or {}
             used[channel]=colors
             local n=m and m.color
+            local shared=store.shared and store.shared.snapshot.teams[channel]
+            if shared and not n then
+                for _,entry in ipairs(shared.members) do
+                    if entry.tab==label and entry.device==store.device(r.host) then n=entry.color break end
+                end
+            end
             if n then colors[n]=true end
             table.insert(items,{name=channel,sel=sel,n=n,shape=M.symbol(channel,db)})
             local group=groups[r.s.id] or {sel={},shape=M.symbol(r.s.name,db)}
@@ -189,7 +196,7 @@ function M.quiet(enabled)
     if enabled then
         local chain=".sf-main .sf-work-head:not(.open)"
         for _=1,9 do
-            table.insert(css,chain.." + :is(.sf-work-more,.sf-work-line:not(.open):not([data-state=error]),.sf-tool.sf-work-now:not(.st-error):not(.st-waiting):not(:has(button:not(.sf-tool-head)))) {display:none !important;}")
+            table.insert(css,chain.." + :is(.sf-work-more,.sf-work-line:not(.open):not([data-state=error]),.sf-tool.sf-work-now:is(.st-done,.st-running):not(:has(input,textarea,.sf-action,.sf-confirm))) {display:none !important;}")
             chain..=" + :is(.sf-work-line,.sf-work-more,.sf-work,.sf-work-shots)"
         end
     end

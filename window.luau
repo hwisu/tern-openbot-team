@@ -1,3 +1,6 @@
+local directory=require("./directory")
+local teams=require("./teams")
+local compose=require("./compose")
 local store=require("./store")
 local devices=require("./devices")
 local route=require("./route")
@@ -11,13 +14,18 @@ end
 local function current(fn)
     return function(cx) menus.current(cx,fn) end
 end
-local function refresh(cx)
+local function refresh(cx,change)
     glyphs.refresh(cx,store.get())
+    compose.sync(cx)
+    if change then directory.sync(cx,false) end
 end
 local quiet=tern.kv.get("quiet")
 if quiet==nil then quiet=store.root~=nil end
 glyphs.quiet(quiet)
 menus.onChange(refresh)
+teams.changed=refresh
+command("arrange","팀 편집 · 드래그로 이동",teams.toggle)
+tern.bind("cmd+alt+u","plugin.openbot-team.arrange")
 command("settings","현재 채널 설정",current(menus.settings),"gear")
 command("channels","다른 세션 채널 설정",function(cx) menus.channels(cx,menus.settings) end)
 command("view","호스트 통합 표시 전환",function(cx)
@@ -27,6 +35,8 @@ command("view","호스트 통합 표시 전환",function(cx)
     cx:toast("info",native and "기기별로 표시" or "채널별로 통합 표시")
 end)
 command("link","채널 서버 전환 · 연결 링크",current(menus.link))
+command("directory","팀 명단 동기화",directory.select)
+command("roster","기기별 팀 명단",directory.roster)
 command("devices","서버 연결 및 전환",menus.devices)
 command("add","현재 채널에 팀원 연결",current(menus.add))
 command("team","팀원 전환",current(function(cx,name) menus.team(cx,name,"open") end))
@@ -41,6 +51,8 @@ command("details","실행 내역 접기 전환",function(cx)
     glyphs.quiet(quiet)
     cx:toast("info",quiet and "명령 미리보기 접힘" or "Tern 기본 실행 내역 표시","각 작업 제목을 눌러 상세 내용을 확인하세요.")
 end)
+command("compose","원격 채팅 로컬 입력 전환",compose.toggle)
+tern.bind("cmd+alt+m","plugin.openbot-team.compose")
 tern.bind("cmd+alt+j","plugin.openbot-team.details")
 tern.bind("cmd+alt+y","plugin.openbot-team.settings")
 if store.root then
@@ -60,10 +72,16 @@ if store.root then
         for _,member in ipairs(store.links[channel].links or {}) do
             serial+=1
             command("remote"..serial,member.name.." · 원격 대화 열기",function(cx)
-                local c=store.get().channels[channel]
-                local m=c and c.members[member.name]
-                if not m or c.archived or not devices.equal(m,member) then error("채널 연결을 다시 확인하세요.",0) end
-                devices.open(cx,m)
+                local match
+                for _,c in pairs(store.get().channels) do
+                    local m=c.members[member.name]
+                    if m and not c.archived and m.host==member.host and m.tab==member.tab and m.cwd==member.cwd then
+                        if match then error("같은 역할이 중복됩니다.",0) end
+                        match=m
+                    end
+                end
+                if not match then error("채널 연결을 다시 확인하세요.",0) end
+                devices.open(cx,match)
             end)
         end
     end
@@ -79,3 +97,4 @@ local function tick(cx)
 end
 store.publish(store.get())
 tern.timer(1,tick)
+tern.timer(600,directory.start)

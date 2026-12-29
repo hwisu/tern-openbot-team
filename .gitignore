@@ -16,3 +16,11 @@
 !/tests/fixture.luau
 !/tests/echo.luau
 !/tests/run.py
+!/arrange.luau
+!/arrange.css
+!/teams.luau
+!/directory.luau
+!/host.luau
+!/compose.luau
+!/draft.luau
+!/draft.css

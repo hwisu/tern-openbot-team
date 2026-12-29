@@ -1,0 +1,9 @@
+.local-dock { position:fixed; top:auto; bottom:12px; right:max(18px,calc(50vw - 515px)); width:min(790px,calc(100vw - 292px)); min-width:230px; }
+.local-dock { display:flex; align-items:center; gap:9px; padding:6px 10px 6px 14px;
+    background:light-dark(#fafafc,#29292c); border:1px solid var(--line); border-radius:14px;
+    color:var(--t1); font:13px var(--sans); box-shadow:0 2px 10px #0001; }
+.local-dock:focus-within { border-color:var(--accent); }
+.recipient { font-size:11px; color:var(--accent); max-width:32%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.local-draft { flex:1; min-width:0; font:14px var(--sans); padding:5px 2px; height:32px; color:var(--t1); background:transparent; border:none; outline:none; }
+.original { order:3; color:var(--t2); background:var(--fill-2); font:11px var(--sans); padding:6px; border-radius:7px; cursor:pointer; }
+.original:hover { color:var(--t1); background:var(--fill-3); }

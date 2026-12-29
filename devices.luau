@@ -9,7 +9,7 @@ function M.hostKey(h)
 end
 
 function M.device(h)
-    return h.kind == "local" and "이 Mac" or (h.name .. " · " .. (h.address or "주소 없음"))
+    return store.device(M.hostKey(h) or "unknown",h.name) .. (h.kind=="local" and "" or " · "..(h.address or "주소 없음"))
 end
 
 function M.describe(h)
@@ -67,7 +67,7 @@ function M.binding(r, name, role)
     if r.t.panes ~= 1 or not r.a.cwd or r.a.cwd == "" or not reach.reachable(r.h) then
         error("연결된 기기에서 작업 폴더가 있는 단독 에이전트 탭을 선택하세요.",0)
     end
-    return {host=r.host, device=r.h.kind=="local" and "이 Mac" or r.h.name, session=r.s.name, tab=r.t.name or name, cwd=r.a.cwd, role=role}
+    return {host=r.host, device=store.device(r.host,r.h.name), session=r.s.name, tab=r.t.name or name, cwd=r.a.cwd, role=role}
 end
 
 function M.equal(a,b)
@@ -89,12 +89,12 @@ local function launch(cx,m)
     local host = cx.hosts:current().id
     local sid
     for _,s in ipairs(cx.sessions:list()) do
-        if s.host == host and s.name == p.session then
+        if s.host == host and s.name == m.session then
             if sid then error("같은 이름의 세션이 여러 개입니다.",0) end
             sid = s.id
         end
     end
-    if sid then cx.sessions:switch(sid) else sid = cx.sessions:create({name=p.session,cwd=p.workspace}).id end
+    if sid then cx.sessions:switch(sid) else sid = cx.sessions:create({name=m.session,cwd=p.workspace}).id end
     for _,t in ipairs(cx.session:tabs()) do
         if t.session==sid and t.name==p.name then error("같은 이름의 탭이 이미 있습니다. 상태를 확인하세요.",0) end
     end
@@ -126,7 +126,7 @@ function M.open(cx,m,reveal)
         end
         if cx.sessions:current().id~=sid then cx.sessions:switch(sid) end
         if cx.sessions:current().id~=sid or M.hostKey(cx.hosts:current())~=m.host then error("서버 전환을 확인하세요.",0) end
-        local cmd=[=[export PATH="$HOME/.local/bin:$PATH"; exec "$HOME/.local/bin/tern" acp --typed=codex -c 'developer_instructions="원격 보조 에이전트입니다. 채널 메시지의 업무 경계와 요청 번호를 지키세요. 지시가 없는 외부 전송, 권한 상승, 기기 간 파일 복사를 하지 마세요. 확인 불가능한 로컬 작업은 조율자에게 알리세요."']=]
+        local cmd=[=[env PATH="$HOME/.local/bin:$PATH" "$HOME/.local/bin/tern" acp codex]=]
         local tab,err=cx.layout:tab({name=m.tab,cwd=m.cwd,launch={command=cmd}},reveal)
         if not tab or err then error(err or "원격 채팅을 열 수 없습니다.",0) end
     else error(why .. " · " .. m.session .. " / " .. m.tab,0) end

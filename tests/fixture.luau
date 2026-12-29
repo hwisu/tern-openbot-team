@@ -24,6 +24,7 @@ command("fixture","Demo",function(cx)
             c.members[r.label]=devices.binding(r,r.label,"Studio agent")
         end
         db.channels[c.name]=c
+        db.channels.Library=store.new("Library","Library only.")
         store.save(db)
         refresh(fresh)
         verify(fresh)
@@ -78,4 +79,21 @@ command("guards","Check identity",function(cx)
     table.insert(scan.rows,remote)
     assert(not devices.find(scan,m))
     tern.fs.write(tern.plugin.dir.."/guards.txt","ok")
+end)
+command("syncdemo","Share",function(cx)
+    store.hostLabels["local"]="Desk"
+    store.peers={lab="Bench",desk="Desk",other="Laptop"}
+    store.hostLabels["remote:lab"]="Bench"
+    assert(store.device("remote:someone@lab")=="Bench")
+    assert(store.device("remote:someone@unknown")~="Laptop")
+    store.registry="lab"
+    directory.sync(cx,true)
+end)
+command("readback","Read",function(cx)
+    for _,h in ipairs(cx.hosts:list()) do
+        if h.address~="lab" then continue end
+        cx.hosts:send(h.id,{op="roster.get"}):next(function(res,err)
+            tern.fs.write(tern.plugin.dir.."/shared.json",tern.json.encode(err or res,true))
+        end)
+    end
 end)
