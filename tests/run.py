@@ -271,6 +271,16 @@ def run(base):
         assert sent.get("reply")=="Verified" and sent["from"]=="Cloud",sent
         assert mcp(links["Lime"],"read_reply",id=sent["id"])==sent
         assert mcp(links["Fern"],"read_reply",id=sent["id"])["state"]=="error"
+        before = report()["messages"]["Studio"]
+        action("recoverreceipt")
+        for _ in range(40):
+            ctl("wait","400")
+            if (Path(links["box"])/("c"*32+".done")).exists(): break
+        restored=mcp(links["Lime"],"read_reply",id="c"*32)
+        assert restored.get("reply")=="Verified", restored
+        after = report()["messages"]["Studio"]
+        assert [(m["id"],m["kind"]) for m in before]==[(m["id"],m["kind"]) for m in after]
+        print("PASS delayed receipt reattachment without redispatch")
         assert mcp(links["Lime"],"send_message",channel="Studio",to="Fern",message="Check")["reply"]=="Verified"
         print("PASS subscriber aliases, stdio MCP, member to remote and lead, receipt ownership and scope")
         action("home")

@@ -65,6 +65,24 @@ command("viewtest","Check subscriber mapping",function(cx)
     store.shared=before
     tern.fs.write(tern.plugin.dir.."/view.txt","ok")
 end)
+command("recoverreceipt","Reattach after losing the pending wait",function(cx)
+    local c=store.get().channels.Studio
+    local scan=devices.scan(cx)
+    local sender=assert(devices.find(scan,c.members.Lime))
+    local receiver=assert(devices.find(scan,c.members.Cloud))
+    local feed=store.feed(c)
+    local last=feed[#feed]
+    assert(last.kind=="답변" and last.who=="Cloud" and feed[#feed-1].who=="Lime")
+    -- Keep the real receiver's last message. Simulate losing the in-memory
+    -- job between its remote completion and collection by the controller.
+    table.remove(feed)
+    tern.kv.set("messages_"..tern.sha256(c.name),feed)
+    local key=string.rep("c",32)
+    local pane=bridge.native(sender.pane)
+    tern.fs.write(store.data.."/link/"..key..".owner",pane)
+    tern.kv.set("linkPending",{Studio={id=last.id,key=key,pane=pane,host=sender.host,sender="Lime",to="Cloud",
+        target=bridge.native(receiver.pane),config=tern.sha256(tern.json.encode(c)),started=os.time()-15}})
+end)
 command("remoteagent","Remote fixture",function(cx)
     cx.sessions:rename(cx.sessions:current().id,"Studio")
     local pane=cx:new_block("openbot-team.echo",{},"tab")

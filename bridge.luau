@@ -20,7 +20,15 @@ local function native(pane)
     return nil
 end
 M.native=native
-local function deliver(cx,host,q,complete)
+local function pending()
+    return tern.kv.get("linkPending") or {}
+end
+local function remember(name,entry)
+    local saved=pending()
+    saved[name]=entry
+    tern.kv.set("linkPending",saved)
+end
+local function deliver(cx,host,q,complete,restore)
     local scan=devices.scan(cx)
     local args=q.args
     if type(args)~="table" then error("잘못된 요청",0) end
@@ -52,10 +60,23 @@ local function deliver(cx,host,q,complete)
     local m=match.members[args.to]
     if not m or args.to==sender or devices.equal(m,match.members[sender]) then error("같은 팀의 다른 구성원을 지정하세요.",0) end
     local receiver,why=devices.find(scan,m)
-    if not receiver or receiver.a.state~="idle" then error(why or "상대가 대기 중일 때만 보낼 수 있습니다.",0) end
-    route.direct(cx,match,args.to,args.message,{sender=sender,complete=complete})
+    if not receiver or (not restore and receiver.a.state~="idle") then error(why or "상대가 대기 중일 때만 보낼 수 있습니다.",0) end
+    local previous=pending()[match.name]
+    if previous and not restore then error("이전 답장 확인 중입니다.",0) end
+    if restore and (not previous or previous.sender~=sender or previous.target~=native(receiver.pane)
+        or previous.config~=tern.sha256(tern.json.encode(match))) then error("팀 또는 대상이 변경되었습니다.",0) end
+    route.direct(cx,match,args.to,args.message,{sender=sender,
+        restore=restore and receiver,id=previous and previous.id,
+        record=function(id)
+            remember(match.name,{id=id,key=q.id,pane=q.pane,host=host,sender=sender,to=args.to,
+                target=native(receiver.pane),config=tern.sha256(tern.json.encode(match)),started=os.time()})
+        end,
+        complete=function(fresh,result)
+            remember(match.name,nil)
+            complete(fresh,result)
+        end})
 end
-local function handle(cx,h,q)
+local function handle(cx,h,q,restore)
     local host=devices.hostKey(h)
     local function reply(fresh,answer)
         if not allowed(host) then return end
@@ -68,8 +89,8 @@ local function handle(cx,h,q)
             end
         end
     end
-    local ok,reason=pcall(deliver,cx,host,q,reply)
-    if not ok then reply(cx,{state="error",error=tostring(reason)}) end
+    local ok,reason=pcall(deliver,cx,host,q,reply,restore)
+    if not ok and not restore then reply(cx,{state="error",error=tostring(reason)}) end
 end
 local busy={}
 local function listen(cx,h)
@@ -92,6 +113,21 @@ local function listen(cx,h)
         end
     end)
 end
+-- Reattach only to a recorded sender and recipient after reload. No
+-- message body is persisted here and no new prompt is ever submitted.
+local function recover(cx,hosts)
+    for channel,r in pairs(pending()) do
+        if route.live[channel] then continue end
+        if os.time()-r.started>3600 then remember(channel,nil) continue end
+        if not allowed(r.host) then continue end
+        for _,h in ipairs(hosts) do
+            if h.state=="connected" and devices.hostKey(h)==r.host then
+                handle(cx,h,{id=r.key,pane=r.pane,action="send_message",args={channel=channel,to=r.to}},true)
+                break
+            end
+        end
+    end
+end
 local step=0
 function M.start(cx)
     if not tern.fs.exists(path.."router.json") then
@@ -102,7 +138,9 @@ function M.start(cx)
     -- Only explicitly linked hosts. No per-keystroke traffic and no
     -- overlapping network requests if a peer is slow.
     step=(step+1)%8
-    for _,h in ipairs(cx.hosts:list()) do
+    local hosts=cx.hosts:list()
+    if step==1 then recover(cx,hosts) end
+    for _,h in ipairs(hosts) do
         if h.kind=="local" or step==1 then listen(cx,h) end
     end
 end

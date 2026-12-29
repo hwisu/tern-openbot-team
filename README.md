@@ -22,7 +22,7 @@ tern plugin reload openbot-team
 To match a specific version across computers, clone that tag and install the local directory.
 
 ```sh
-git clone --branch v2.2.0 --depth 1 https://github.com/hwisu/tern-openbot-team.git
+git clone --branch v2.2.1 --depth 1 https://github.com/hwisu/tern-openbot-team.git
 git -C tern-openbot-team rev-parse HEAD
 tern plugin install ./tern-openbot-team
 ```
@@ -98,7 +98,7 @@ echo '{"channel":"Studio","to":"Reviewer","message":"Check the release notes."}'
 echo '{"id":"<request id>"}' | python3 "$link" read_reply
 ```
 
-- `team_members`에서 현재 탭이 속한 활성 팀과 상대의 대기 상태를 확인합니다. `send_message`로 한 명에게 보냅니다. `pending`은 완료 여부를 확인 중이라는 뜻입니다. 같은 요청을 반복하지 말고 `read_reply`로 조회하세요. 응답이 끊기면 상대 탭도 확인하세요. 답장 확인 번호가 맞아야 결과가 돌아옵니다.
+- `team_members`에서 현재 탭이 속한 활성 팀과 상대의 대기 상태를 확인합니다. `send_message`로 한 명에게 보냅니다. `pending`은 완료 여부를 확인 중이라는 뜻입니다. 같은 요청을 반복하지 말고 `read_reply`로 조회하세요. 플러그인을 다시 불러오면 최근 1시간 이내의 미완료 MCP 요청에 대해 같은 팀과 양쪽 탭이 유지된 경우에만 마지막 답장의 확인 번호를 대조합니다. 그 사이 새 대화가 오갔다면 상대 탭도 확인하세요.
 - 발신 탭은 Tern이 전달한 기기와 페인 번호로 확인합니다. 같은 팀의 등록된 대화에만 보냅니다. 다른 팀에 전송하거나 배정받은 작업을 다시 위임할 수 없습니다. 한 채널에서 동시에 한 건만 진행합니다. 관리 창이 열려 있고 양쪽이 연결돼 있어야 합니다. 원격 수신함은 4초 간격으로 확인합니다. 키 입력을 전송하는 기능은 없습니다.
 - 각 기기의 사용자 계정과 해당 계정에서 실행되는 프로그램을 신뢰할 수 있을 때만 켜세요. 같은 OS 사용자 권한으로 로컬 파일과 환경 변수를 바꿀 수 있습니다. 이 연결은 사용자 간 격리 기능을 제공하지 않습니다. 수신자가 자신의 계정과 권한으로 실제 작업을 실행할 수 있습니다. 승인 범위를 확인하고 비밀이나 개인 메모리는 전달하지 마세요.
 - 요청과 답장 파일은 개인 플러그인 데이터 폴더의 `link`에 보관됩니다. 2시간이 넘은 파일은 다음 요청 때 정리됩니다. 연결 해제는 각 기기에서 `python3 "$(tern plugin dir)/openbot-team/team_mcp.py" remove`를 실행하세요. 진행 중인 작업은 별도로 확인하세요.

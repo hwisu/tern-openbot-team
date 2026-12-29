@@ -130,7 +130,7 @@ def rpc(msg):
     if method == "initialize":
         version = params.get("protocolVersion")
         return {"protocolVersion": version if version in PROTOCOLS else PROTOCOLS[0],
-                "serverInfo": {"name": NAME, "version": "2.2.0"}, "capabilities": {"tools": {}}}
+                "serverInfo": {"name": NAME, "version": "2.2.1"}, "capabilities": {"tools": {}}}
     if method == "ping":
         return {}
     if method == "tools/list":
