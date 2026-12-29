@@ -22,7 +22,7 @@ tern plugin reload openbot-team
 To match a specific version across computers, clone that tag and install the local directory.
 
 ```sh
-git clone --branch v2.1.2 --depth 1 https://github.com/hwisu/tern-openbot-team.git
+git clone --branch v2.1.3 --depth 1 https://github.com/hwisu/tern-openbot-team.git
 git -C tern-openbot-team rev-parse HEAD
 tern plugin install ./tern-openbot-team
 ```

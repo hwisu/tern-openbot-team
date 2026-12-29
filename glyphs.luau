@@ -126,26 +126,40 @@ function M.refresh(cx,db)
             end
         end
     end
-    -- Tern can omit a sleeping agent from agents:list(). Decorate an exact
-    -- registered tab only in this view. It remains ineligible for delivery.
+    -- Exact visual matches for a sleeping agent or a split with an editor
+    -- in focus. This never adds a pane to the eligible delivery targets.
+    local splits={}
+    for _,t in ipairs(scan.tabs) do
+        if t.panes>1 and t.name then splits[t.id]={} end
+    end
+    if next(splits) then
+        for _,p in ipairs(cx.session:panes()) do
+            if splits[p.tab] then table.insert(splits[p.tab],p) end
+        end
+    end
     for _,s in ipairs(cx.sessions:list()) do
         local c=db.channels[s.name]
-        if not c or c.archived then continue end
+        local shared=store.shared and store.shared.snapshot.teams[s.name]
+        if (not c or c.archived) and not shared then continue end
         for _,t in ipairs(scan.tabs) do
-            if t.session~=s.id or known[t.pane] or not t.name or t.panes~=1 then continue end
-            local p=cx.session:pane(t.pane)
-            if not p then continue end
+            if t.session~=s.id or not t.name or (t.panes==1 and known[t.pane]) then continue end
+            local candidates=splits[t.id] or {cx.session:pane(t.pane)}
             for _,h in ipairs(scan.hosts) do
                 if h.id~=s.host then continue end
-                local r={host=devices.hostKey(h),s=s,t=t,a=p,pane=t.pane}
-                if member(db,r) then table.insert(rows,r) end
+                for _,p in ipairs(candidates) do
+                    local r={host=devices.hostKey(h),s=s,t=t,a=p,pane=p.pane,visual=true}
+                    if member(db,r) or (shared and not c) then
+                        table.insert(rows,r)
+                        break
+                    end
+                end
                 break
             end
         end
     end
     for _,r in ipairs(rows) do
         local label=r.t.name or r.display
-        if label and label~="" and r.t.panes==1 and names[label]==1 then
+        if label and label~="" and (r.t.panes==1 or r.visual) and names[label]==1 then
             local c,m=member(db,r)
             local channel=c and c.name or r.s.name
             local sel=selector(label)
@@ -224,7 +238,8 @@ function M.syncDetails(cx)
     local enabled=cx.settings:get("surface_fold_work") and cx.settings:get("surface_fold_finished")
     if quiet==enabled then return enabled end
     tern.css("closedwork",enabled and [[
-.sf-main .sf-work-head:not(.open) + .sf-work-more,
+.sf-main .sf-work-more,
+.sf-main:not(:has(> .sf-work-head.open)) > .sf-work-line:not(.open):not([data-kind]):not([data-state=error]),
 .sf-main .sf-work-head.working:not(.open) ~ .sf-work-line:not(.open):not([data-kind]):not([data-state=error]),
 .sf-main .sf-work-head.working:not(.open) ~ .sf-tool.sf-work-now:is(.st-done,.st-running):not(:has(input,textarea,.sf-action,.sf-confirm)) {
     display:none !important;

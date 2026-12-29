@@ -242,6 +242,11 @@ def run(base):
         assert not ctl("tree", ".sf-work-line")["count"]
         assert any("Visible answer" in n.get("text", "") for n in ctl("tree", ".sf-main .sf-md")["nodes"])
         print("PASS long Bash run, manual expansion and keyboard hide/show")
+        action("splittest")
+        ctl("wait", "450")
+        assert (plugin / "split.txt").read_text() == "ok"
+        assert marked("Fern")
+        print("PASS split coordinator decoration without changing delivery eligibility")
     finally:
         if server.poll() is None:
             try:
