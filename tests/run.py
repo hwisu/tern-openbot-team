@@ -1,5 +1,7 @@
 """Run the real plugin in a disposable Tern, with deterministic native chat blocks."""
 import json
+import os
+import sys
 from pathlib import Path
 import shutil
 import subprocess
@@ -91,7 +93,9 @@ def run(base):
         header = ctl("tree", ".tn-vt .nav-head .lbl")["nodes"][0]
         assert header["text"] == "Studio" and header["rect"][0] >= 36, header
         assert not ctl("tree", ".plugin-mount")["count"]
-        print("PASS native sidebar, one glyph slot and three colors")
+        agent = ctl("tree", '.nav-row[aria-label^="Fern"] .vtx .lbl')["nodes"][0]
+        assert 12 <= agent["rect"][0]-header["rect"][0] <= 24, (header, agent)
+        print("PASS native sidebar, one-character indent and three colors")
         exercise("testmission", 6, "Merged report")
         exercise("testdirect", 3, "Merged report")
         exercise("testdm", 2, "Verified")
@@ -153,6 +157,9 @@ def run(base):
         def transcript():
             return ctl("tree", ".sf-main")["nodes"][0].get("text", "")
 
+        assert not ctl("tree", ".local-draft")["count"]
+        action("compose")
+        ctl("wait","240")
         assert field()["focused"]
         for ch in "한글 작성":
             ctl("type", json.dumps(ch, ensure_ascii=False))
@@ -175,8 +182,12 @@ def run(base):
         assert transcript().count("한글 작성") == 1 and field()["value"] == ""
         ctl("click", ".original")
         ctl("wait", "150")
+        ctl("click", '.nav-row[aria-label^="Sky"]')
+        ctl("wait", "120")
+        ctl("click", '.nav-row[aria-label^="Cloud"]')
+        ctl("wait", "2600")
         assert not ctl("tree", ".local-draft")["count"]
-        print("PASS local drafting, switch, outage, explicit single submission and native fallback")
+        print("PASS native input by default, opt-in drafting, switch, outage, one submission and return to native")
         action("home")
         ctl("wait", "220")
         def drag(who, team):
@@ -218,10 +229,50 @@ def run(base):
         assert len(remote["peers"]) == 3 and remote["source"] == "Desk"
         assert remote["teams"]["Studio"]["lead"] == "Fern"
         assert len(remote["teams"]["Studio"]["members"]) == 4
-        assert all(set(m) == {"name", "device", "tab", "color"}
+        assert remote["nativeHosts"] is False
+        assert all(set(m) == {"name", "device", "tab", "color", "session"}
                    for m in remote["teams"]["Studio"]["members"])
         assert "Verified" not in str(remote) and "record of" not in str(remote)
         print("PASS private display directory round-trip, three explicit aliases, no messages or paths")
+        action("viewtest")
+        assert (plugin/"view.txt").read_text()=="ok"
+        action("linktest")
+        links = json.loads((plugin/"link-test.json").read_text())
+
+        def mcp(pane, tool, **arguments):
+            messages = [{"id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}},
+                        {"method":"notifications/initialized"},{"id":2,"method":"tools/list"},
+                        {"id":3,"method":"tools/call","params":{"name":tool,"arguments":arguments}}]
+            wire = "".join(json.dumps(dict(m, jsonrpc="2.0"))+"\n" for m in messages)
+            process = subprocess.Popen([sys.executable, ROOT/"team_mcp.py"], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, text=True,
+                                        env=dict(os.environ, TERN_PANE=pane, OPENBOT_TEAM_BOX=links["box"]))
+            process.stdin.write(wire)
+            process.stdin.close()
+            for _ in range(130):
+                if process.poll() is not None: break
+                ctl("wait","200")
+                time.sleep(.045)
+            assert process.wait(timeout=5)==0
+            hello, tools, reply = [json.loads(line)["result"] for line in process.stdout]
+            assert hello["protocolVersion"]=="2025-06-18" and len(tools["tools"])==3
+            data=json.loads(reply["content"][0]["text"])
+            if data["state"]=="pending":
+                print([s[:180] for s in (base/"log").read_text().splitlines() if any(i in s.lower() for i in ("warn", "error", "fail", "except", "panic"))][-8:])
+                print("queue", [p.suffix for p in Path(links["box"]).iterdir()])
+            return data
+
+        team=mcp(links["Fern"],"team_members")
+        assert team["state"]=="done" and team["teams"][0]["me"]=="Fern", team
+        assert mcp("99999","team_members")["state"]=="error"
+        assert mcp(links["Fern"],"send_message",channel="Studio",to="Cloud",message="Check",sender="Lime")["state"]=="error"
+        assert mcp(links["Fern"],"send_message",channel="Library",to="Cloud",message="Check")["state"]=="error"
+        sent=mcp(links["Lime"],"send_message",channel="Studio",to="Cloud",message="Check")
+        assert sent.get("reply")=="Verified" and sent["from"]=="Cloud",sent
+        assert mcp(links["Lime"],"read_reply",id=sent["id"])==sent
+        assert mcp(links["Fern"],"read_reply",id=sent["id"])["state"]=="error"
+        assert mcp(links["Lime"],"send_message",channel="Studio",to="Fern",message="Check")["reply"]=="Verified"
+        print("PASS subscriber aliases, stdio MCP, member to remote and lead, receipt ownership and scope")
         action("home")
         ctl("click", '.nav-row[aria-label^="Default"]')
         ctl("wait", "250")

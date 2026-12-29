@@ -22,7 +22,7 @@ tern plugin reload openbot-team
 To match a specific version across computers, clone that tag and install the local directory.
 
 ```sh
-git clone --branch v2.1.4 --depth 1 https://github.com/hwisu/tern-openbot-team.git
+git clone --branch v2.2.0 --depth 1 https://github.com/hwisu/tern-openbot-team.git
 git -C tern-openbot-team rev-parse HEAD
 tern plugin install ./tern-openbot-team
 ```
@@ -41,7 +41,7 @@ Compare the commit IDs. Updates reuse Tern's plugin data directory. Installing a
 
 - **⌥⌘U**로 왼쪽 목록에서 **팀 편집**을 켭니다. 이름을 다른 팀 제목이나 팀원 위로 드래그하고 **완료**를 누릅니다. 기존 호스트 안에서 대화 탭을 대상 세션으로 옮깁니다. 없는 세션은 같은 기기에 만듭니다. 작업 폴더와 대화는 유지됩니다. 소속과 글리프 색상, 다음 배정에 적용되는 채널 지침은 바뀝니다.
 - 팀원이 남아 있으면 평소 목록과 팀 편집에서 이름 앞에 ◆로 표시된 조율자를 교체한 뒤 옮기세요. 진행 중인 배정, 작업 중인 탭, 잠긴 세션, 다른 팀과 중복 연결된 탭은 먼저 정리해야 합니다. 두 개 이상의 활성 팀이 필요합니다.
-- 원격 단독 채팅에서 모델이 감지되면 아래에 로컬 입력칸이 열립니다. **Enter**로 한 번에 보냅니다. 전송 전 초안은 해당 창의 메모리에만 둡니다. 연결이 끊기면 초안을 확인하고 다시 보내세요. 앱 종료나 플러그인 업데이트 전에 초안을 정리하세요.
+- 원격 채팅도 처음에는 Tern 기본 입력창 하나만 표시합니다. 단독 원격 채팅에서 **⌥⌘M**을 누르면 해당 탭에만 로컬 입력칸이 열립니다. **Enter**로 한 번에 보냅니다. 전송 전 초안은 해당 창의 메모리에만 둡니다. 연결이 끊기면 초안을 확인하고 다시 보내세요. 앱 종료나 플러그인 업데이트 전에 초안을 정리하세요.
 - **기본 입력** 또는 **⌥⌘M**으로 원래 입력창으로 전환하면 파일 첨부·여러 줄·슬래시 명령을 사용할 수 있습니다. 일반 SSH 셸과 대화형 터미널의 키 입력은 Tern에서 직접 처리합니다.
 
 ## 여러 기기 연결
@@ -68,11 +68,44 @@ Compare the commit IDs. Updates reuse Tern's plugin data directory. Installing a
 ```
 
 3. 다른 Mac에서는 같은 서버에 인증한 다음 **OpenBot · 팀 명단 동기화**에서 서버와 현재 기기 이름을 선택합니다. **기기별 팀 명단**에서 결과를 봅니다. 발행은 시작할 때와 팀 설정 변경 시에 이뤄지며, 구독 기기는 1분마다 갱신합니다. 수동 동기화도 가능합니다.
-4. 공유 범위는 기기 주소와 표시 이름, 활성 팀과 팀원·탭 이름, 조율자, 동시 작업 수, 글리프·색상, 버전 정보입니다. 대화와 초안, 개인 지침, 작업 경로, 인증 정보는 명단에서 제외됩니다. 실제 배정과 역할 설정은 관리 기기에서 진행합니다.
+4. 공유 범위는 기기 주소와 표시 이름, 통합 표시 여부, 활성 팀과 기기별 세션 이름, 팀원·탭 이름, 조율자, 동시 작업 수, 글리프·색상, 버전 정보입니다. 대화와 초안, 개인 지침, 작업 경로, 인증 정보는 명단에서 제외됩니다. 실제 배정과 역할 설정은 관리 기기에서 진행합니다.
+
+### 선택 사항 · 같은 팀의 에이전트끼리 MCP로 연결
+
+[OpenBot의 서버 링크](https://github.com/openbot-hub/openbot/blob/main/docs/openbot-mcp.md)와 [Hide의 요청·답장 구조](https://github.com/with-hide/hide/blob/main/hide-core/src/delivery/mailbox.rs)를 참고했습니다. 통신은 Tern에 연결된 호스트와 로컬 표준 입출력만 사용합니다. 두 제품의 서버나 계정은 필요하지 않습니다.
+
+1. 각 기기에 플러그인과 Python 3.9 이상을 준비합니다. 명단 공유와 MCP 연결은 따로 켭니다. 아래 명령은 해당 기기의 Tern 에이전트 설정에 Codex 전용 `openbot-team` MCP 항목을 등록합니다. 플러그인을 업데이트해도 같은 경로를 계속 사용합니다.
+2. 관리 창을 실행할 한 기기에서만 아래 명령을 실행합니다. 연결 주소는 Tern에 저장된 그대로 입력하세요. 상대 기기가 여러 개라면 `--peer`를 반복합니다. 다시 실행하면 허용 목록을 교체합니다.
+
+```sh
+python3 "$(tern plugin dir)/openbot-team/team_mcp.py" install --router --peer user@server.example
+tern plugin reload openbot-team
+```
+
+3. 각 상대 기기에서는 해당 기기에 로그인한 일반 사용자로 실행합니다.
+
+```sh
+python3 "$(tern plugin dir)/openbot-team/team_mcp.py" install
+tern plugin reload openbot-team
+```
+
+4. 관리 창에서 대상 호스트를 연결하고 팀에 대화 탭을 등록합니다. 새 ACP 세션부터 도구를 확인할 수 있습니다. 이전 대화에서도 Tern 탭의 환경을 상속받는 셸에서 아래 명령을 쓸 수 있습니다. 채널 이름은 `team_members`가 반환한 `channel` 값입니다.
+
+```sh
+link="$(tern plugin dir)/openbot-team/team_mcp.py"
+python3 "$link" team_members
+echo '{"channel":"Studio","to":"Reviewer","message":"Check the release notes."}' | python3 "$link" send_message
+echo '{"id":"<request id>"}' | python3 "$link" read_reply
+```
+
+- `team_members`에서 현재 탭이 속한 활성 팀과 상대의 대기 상태를 확인합니다. `send_message`로 한 명에게 보냅니다. `pending`은 완료 여부를 확인 중이라는 뜻입니다. 같은 요청을 반복하지 말고 `read_reply`로 조회하세요. 응답이 끊기면 상대 탭도 확인하세요. 답장 확인 번호가 맞아야 결과가 돌아옵니다.
+- 발신 탭은 Tern이 전달한 기기와 페인 번호로 확인합니다. 같은 팀의 등록된 대화에만 보냅니다. 다른 팀에 전송하거나 배정받은 작업을 다시 위임할 수 없습니다. 한 채널에서 동시에 한 건만 진행합니다. 관리 창이 열려 있고 양쪽이 연결돼 있어야 합니다. 원격 수신함은 4초 간격으로 확인합니다. 키 입력을 전송하는 기능은 없습니다.
+- 각 기기의 사용자 계정과 해당 계정에서 실행되는 프로그램을 신뢰할 수 있을 때만 켜세요. 같은 OS 사용자 권한으로 로컬 파일과 환경 변수를 바꿀 수 있습니다. 이 연결은 사용자 간 격리 기능을 제공하지 않습니다. 수신자가 자신의 계정과 권한으로 실제 작업을 실행할 수 있습니다. 승인 범위를 확인하고 비밀이나 개인 메모리는 전달하지 마세요.
+- 요청과 답장 파일은 개인 플러그인 데이터 폴더의 `link`에 보관됩니다. 2시간이 넘은 파일은 다음 요청 때 정리됩니다. 연결 해제는 각 기기에서 `python3 "$(tern plugin dir)/openbot-team/team_mcp.py" remove`를 실행하세요. 진행 중인 작업은 별도로 확인하세요.
 
 ## 표시
 
-- 설정의 **채널 글리프**에서 문자 모양을 바꿉니다. **팀원 관리 → 글리프 색상**에서 색을 바꿉니다. 먼저 등록한 12명은 각자 다른 색을 사용합니다. 같은 표시 이름이 여러 탭에 있으면 고유한 이름을 붙여 주세요.
+- 기본 목록과 팀 편집에서 팀원 아이콘을 한 글자 들여씁니다. 설정의 **채널 글리프**에서 문자 모양을 바꿉니다. **팀원 관리 → 글리프 색상**에서 색을 바꿉니다. 먼저 등록한 12명은 각자 다른 색을 사용합니다. 같은 표시 이름이 여러 탭에 있으면 고유한 이름을 붙여 주세요.
 - **⌥⌘J** 또는 **OpenBot · 실행 내역 접기 전환**으로 **설정 → 에이전트 → 채팅**의 **작업 접기**와 **완료된 작업 접기**를 함께 켜거나 끕니다. 접었을 때는 작업 제목을 눌러 원하는 구간만 펼칠 수 있습니다. 원래 기록과 채팅 답변은 유지합니다.
 - CSS 장식은 Tern 1.0.7의 세로 탭 구조에 맞췄습니다. 헤더의 숫자는 탭 수입니다. 탭 추가, 키보드 이동과 드래그는 원래 Tern 세션 단위로 적용됩니다.
 

@@ -129,6 +129,17 @@ function M.channel(db,host,session)
             end
         end
     end
+    if key or not store.shared then return key or session end
+    -- Downloaded session aliases affect the sidebar only. Never create a binding.
+    local device=store.device(host)
+    for name,c in pairs(store.shared.snapshot.teams) do
+        for _,m in ipairs(c.members) do
+            if m.device==device and (m.session or name)==session then
+                if key and key~=name then return session end
+                key=name
+            end
+        end
+    end
     return key or session
 end
 

@@ -1,7 +1,11 @@
 -- Disabled by default. Only enable in a private Tern account whose clients
 -- are trusted to read and update this shared *display* directory.
 local enabled=tern.plugin.data.."/share-roster"
+local mailbox=require("./mailbox")
 tern.on("message",function(ev)
+    if type(ev.data)=="table" and (ev.data.op=="link.poll" or ev.data.op=="link.answer") then
+        return mailbox.handle(ev.data)
+    end
     if not tern.fs.exists(enabled) then return {error="서버에 팀 명단 공유가 설정되지 않았습니다."} end
     local d=ev.data
     if type(d)~="table" then return {error="잘못된 요청"} end

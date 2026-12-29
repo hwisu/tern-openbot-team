@@ -171,6 +171,9 @@ function M.publish(db)
                 if not c.archived and m.profile == profile then
                     table.insert(rows, "\n## " .. c.name .. " · 내 이름 " .. name .. "\n오케스트레이터 " .. (c.lead or "미지정") ..
                         " · 동시 " .. c.parallel .. "명\n공통 지침 파일 " .. M.doc(c) .. "\n" .. M.roster(c))
+                    if fs.exists(M.data.."/link/router.json") then
+                        table.insert(rows,"연결된 팀원에게 단건 요청을 보낼 때는 openbot-team MCP의 team_members로 대상을 확인하고 send_message를 사용하세요. pending이면 같은 id로 read_reply를 호출하세요. 중복 전송, 재위임, 인증 정보 전달은 금지합니다. 같은 요청을 OPENBOT_TEAM으로 다시 보내지 마세요.")
+                    end
                     if name == c.lead and c.direct then
                         table.insert(rows, "이 채널의 사용자 요청을 조율하세요. 필요한 작업은 위 팀원에게 직접 위임하고 단순 질문은 직접 답하세요. 별도 지시가 없어도 필요한 역할을 선정하세요. 위임 시 해당 팀원만 지정하고 다음 형식의 JSON 한 줄을 마지막 줄에 코드 블록 없이 출력하세요. 대괄호 안에 여러 명을 넣을 수 있습니다. 플러그인이 전달 후 결과를 다시 보냅니다. 응답을 받기 전에는 완료로 보고하지 마세요.\nOPENBOT_TEAM " ..
                             tern.json.encode({channel=c.name,tasks={{to="팀원 이름",task="작업 범위와 결과 기준"}}}))

@@ -42,6 +42,29 @@ command("testdirect","Test direct",function(cx)
 end)
 command("testdm","Test DM",function(cx) route.direct(cx,store.get().channels.Studio,"Lime","Hello") end)
 command("report","Inspect",verify)
+command("linktest","Start isolated router",function(cx)
+    local path=store.data.."/link/"
+    tern.fs.mkdir(path)
+    tern.fs.write(path.."enabled","1")
+    tern.fs.write(path.."router.json","[]")
+    local data={box=path}
+    for _,r in ipairs(devices.scan(cx).rows) do data[r.t.name]=bridge.native(r.pane) end
+    tern.fs.write(tern.plugin.dir.."/link-test.json",tern.json.encode(data))
+    bridge.start(cx)
+end)
+command("viewtest","Check subscriber mapping",function(cx)
+    local before=store.shared
+    store.shared={labels={["local"]="Desk",["remote:lab"]="Bench"},snapshot={teams={
+        Studio={members={{device="Desk",session="My Studio"},{device="Bench",session="Lab"}}}
+    }}}
+    local db={channels={}}
+    assert(devices.channel(db,"remote:user@lab","Lab")=="Studio")
+    assert(devices.channel(db,"local","My Studio")=="Studio")
+    assert(devices.channel(db,"local","Lab")=="Lab")
+    assert(not next(db.channels))
+    store.shared=before
+    tern.fs.write(tern.plugin.dir.."/view.txt","ok")
+end)
 command("remoteagent","Remote fixture",function(cx)
     cx.sessions:rename(cx.sessions:current().id,"Studio")
     local pane=cx:new_block("openbot-team.echo",{},"tab")

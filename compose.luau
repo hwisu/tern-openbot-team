@@ -3,7 +3,7 @@
 local devices=require("./devices")
 local store=require("./store")
 local M={}
-local drafts,active,skip={},nil,nil
+local drafts,active,enabled={},nil,{}
 local function hide()
     if not active then return end
     active=nil
@@ -44,7 +44,7 @@ local function show(cx,r)
         event=function(ev,fresh)
             if active~=r then return end
             if ev.key=="original" and ev.ev=="click" then
-                skip=r.pane
+                enabled[r.pane]=nil
                 hide()
                 fresh.layout:focus(r.pane)
             elseif ev.key=="draft" then
@@ -65,24 +65,26 @@ local function show(cx,r)
 end
 function M.sync(cx)
     local pane=cx.session:focused()
-    if skip and pane~=skip then skip=nil end
-    if skip or not pane then hide() return end
+    if not pane or not enabled[pane] then hide() return end
     local r=target(cx)
     if r then show(cx,r) else hide() end
 end
 function M.toggle(cx)
     if active then
-        skip=active.pane
+        local pane=active.pane
+        enabled[pane]=nil
         hide()
-        cx.layout:focus(skip)
+        cx.layout:focus(pane)
     else
-        skip=nil
-        M.sync(cx)
-        if not active then cx:toast("info","단독 원격 채팅 탭에서 사용하세요.") end
+        local r=target(cx)
+        if not r then cx:toast("info","단독 원격 채팅 탭에서 사용하세요.") return end
+        enabled[r.pane]=true
+        show(cx,r)
     end
 end
 tern.on("focus",function(_,cx) M.sync(cx) end)
 tern.on("pane_closed",function(ev)
+    enabled[ev.pane]=nil
     drafts[ev.pane]=nil
     if active and active.pane==ev.pane then hide() end
 end)

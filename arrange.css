@@ -9,7 +9,7 @@
 .team { border-radius:9px; padding:4px 1px 8px; }
 .team:hover { background-color:var(--fill-1); }
 .team-title { color:var(--t2); font-size:12px; padding:6px 9px; font-weight:500; }
-.person { min-height:32px; padding:3px 8px; border-radius:7px; cursor:grab; }
+.person { min-height:32px; padding:3px 8px 3px 22px; border-radius:7px; cursor:grab; }
 .person:hover { background-color:var(--fill-2); }
 .person.locked { cursor:default; }
 .sign { font-size:17px; color:var(--accent); width:18px; }

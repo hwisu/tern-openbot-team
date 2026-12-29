@@ -12,14 +12,16 @@ local function snapshot()
         teams[name]=t
         for _,who in ipairs(store.names(c.members)) do
             local m=c.members[who]
-            table.insert(t.members,{name=who,tab=m.tab,device=store.device(m.host,m.device),color=m.color})
+            table.insert(t.members,{name=who,tab=m.tab,session=m.session,device=store.device(m.host,m.device),color=m.color})
         end
     end
-    return {schema=1,revision=db.revision,peers=store.peers,source=store.device("local"),teams=teams}
+    return {schema=1,revision=db.revision,peers=store.peers,source=store.device("local"),
+        nativeHosts=tern.kv.get("nativeHosts")==true,teams=teams}
 end
 
 local function view(data,me,address)
     assert(data.schema==1 and type(data.revision)=="number")
+    assert(data.nativeHosts==nil or type(data.nativeHosts)=="boolean")
     local labels,seen={},{}
     for addr,label in pairs(data.peers) do
         assert(type(addr)=="string" and not addr:find("[%c%s/@]"))
@@ -35,6 +37,7 @@ local function view(data,me,address)
         for _,m in ipairs(t.members) do
             store.label(m.name)
             store.label(m.tab)
+            if m.session then store.label(m.session) end
             store.label(m.device)
             assert(type(m.color)=="number" and glyphs.colors[m.color])
         end
@@ -46,6 +49,7 @@ local function use(cx,data,me,address)
     local ok,nextView=pcall(view,data,me,address)
     if not ok then cx:toast("error","기기 이름과 명단을 확인하세요.") return end
     tern.kv.set("teamView",nextView)
+    if data.nativeHosts~=nil then tern.kv.set("nativeHosts",data.nativeHosts) end
     store.shared=nextView
     glyphs.refresh(cx,store.get())
 end
@@ -68,7 +72,9 @@ local function request(cx,h,publish,manual,first)
                 if row then use(nextCx,result.snapshot,row.label,h.address) end
             end)
         elseif store.shared and store.shared.address==h.address then
-            if manual or result.snapshot.revision~=store.shared.snapshot.revision then
+            if result.snapshot.revision<store.shared.snapshot.revision then return end
+            if manual or result.snapshot.revision~=store.shared.snapshot.revision or
+                result.snapshot.nativeHosts~=store.shared.snapshot.nativeHosts then
                 use(fresh,result.snapshot,store.shared.me,h.address)
                 if manual then fresh:toast("success","팀 명단을 갱신했습니다.") end
             end

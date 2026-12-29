@@ -4,6 +4,7 @@ local compose=require("./compose")
 local store=require("./store")
 local devices=require("./devices")
 local route=require("./route")
+local bridge=require("./bridge")
 local menus=require("./menus")
 local glyphs=require("./glyphs")
 
@@ -31,7 +32,8 @@ command("channels","다른 세션 채널 설정",function(cx) menus.channels(cx,
 command("view","호스트 통합 표시 전환",function(cx)
     local native=tern.kv.get("nativeHosts")~=true
     tern.kv.set("nativeHosts",native)
-    refresh(cx)
+    if store.registry then store.save(store.get()) end
+    refresh(cx,true)
     cx:toast("info",native and "기기별로 표시" or "채널별로 통합 표시")
 end)
 command("link","채널 서버 전환 · 연결 링크",current(menus.link))
@@ -93,3 +95,4 @@ end
 store.publish(store.get())
 tern.timer(1,tick)
 tern.timer(600,directory.start)
+tern.timer(350,bridge.start)

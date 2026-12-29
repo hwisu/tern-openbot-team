@@ -173,7 +173,7 @@ function M.refresh(cx,db)
             local shared=store.shared and store.shared.snapshot.teams[channel]
             if shared and not m and r.t.name then
                 for _,entry in ipairs(shared.members) do
-                    if entry.tab==label and entry.device==store.device(r.host) then
+                    if entry.tab==label and (entry.session or channel)==r.s.name and entry.device==store.device(r.host) then
                         n=entry.color
                         lead=entry.name==shared.lead
                         break
@@ -189,11 +189,12 @@ function M.refresh(cx,db)
     end
     -- Keep a linked session recognizable even when only its terminal is open.
     for _,s in ipairs(cx.sessions:list()) do
-        local c=db.channels[s.name]
-        if c and not c.archived and not groups[s.id] then
+        local channel=devices.channel(db,hosts[s.host],s.name)
+        local c=db.channels[channel]
+        if (c and not c.archived or store.shared and store.shared.snapshot.teams[channel]) and not groups[s.id] then
             for _,t in ipairs(scan.tabs) do
                 if t.session==s.id and t.name and names[t.name]==1 then
-                    groups[s.id]={sel={selector(t.name)},shape=M.symbol(s.name,db)}
+                    groups[s.id]={sel={selector(t.name)},shape=M.symbol(channel,db)}
                     break
                 end
             end
@@ -222,6 +223,7 @@ function M.refresh(cx,db)
     integrate(cx,scan,groups,names,css,db)
     table.sort(css)
     table.insert(css,[[
+#sidebar nav.tn-vt .nav-group .nav-row > .tn-dk { margin-left:1em; }
 .tn-vt .nav-row > .tn-dk.n1::before {
     content:var(--ob-icon,none);
     position:absolute; inset:0; display:grid; place-items:center;
